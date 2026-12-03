@@ -2,6 +2,9 @@ config_version=5
 
 [application]
 config/name="信局首航"
+config/icon="res://Art/SeaChart/ship-player.png"
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.137, 0.243, 0.208, 1)
 run/main_scene="res://FirstVoyageView.tscn"
 config/features=PackedStringArray("4.7", "C#", "GL Compatibility")
 

@@ -52,6 +52,7 @@ public partial class FreeSailingView
         chip.OffsetLeft=13;chip.OffsetRight=399;chip.OffsetTop=-54;chip.OffsetBottom=-12;
         deckCompass=Line(chip,"",16,Cream,false);
         AddHelm(deckStage);
+        AddFullSail(deckStage);
         deckStage.Hide();
         SetMeta("deck_art_ready",deckPicture.Texture!=null);
     }

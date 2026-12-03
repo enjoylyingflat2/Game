@@ -480,7 +480,7 @@ public partial class FreeSailingView : Control
         bool indoors=inHarbor&&YuegangHarborView.SupportsTavern(s.Port)&&tab=="tavern";
         landing.ToggleRoom(indoors,inHarbor&&tab=="market");
         if(!inHarbor&&(tab is "tavern" or "supplies"))tab="harbor";
-        RefreshDeck(inHarbor);RefreshHelm(s);sail.Visible=!inHarbor;
+        RefreshDeck(inHarbor);RefreshHelm(s);RefreshFullSail();sail.Visible=!inHarbor;
         ArrangeStage(inHarbor);details.Text=detailsOpen?"收起 [D]":"船務 [D]";
         portTitle.Text="月港信局";
         foreach(var pair in tabButtons)pair.Value.SetPressedNoSignal(pair.Key==tab);
@@ -752,6 +752,7 @@ public partial class FreeSailingView : Control
         case Key.Escape:if(!landing.Visible&&!deckOpen)return;ReturnChart();break;
         case Key.K:if(!Game.AtSea)return;ToggleDeck();break;
         case Key.G:if(!deckOpen||!Game.AtSea)return;ToggleHelm();break;
+        case Key.U:if(!deckOpen||!Game.AtSea)return;UseFullSail();break;
         case Key.H:if(!YuegangHarborView.Supports(Game.Status.Port)||landing.Visible)return;EnterHarbor();break;
         case Key.D:ToggleDetails();break;case Key.L:Page("journal");break;
         case Key.J:if(recentCrossing is null)return;ReadCrossing();break;

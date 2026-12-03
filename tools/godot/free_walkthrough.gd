@@ -916,6 +916,30 @@ func _try_fog_deck() -> bool:
 	print("FREE_EARLY_LIN_AND_FOG_DECK_OK")
 	return await _do("ReturnTitle")
 
+func _try_full_sail() -> bool:
+	if not await _click(current_scene.get_node_or_null("%Orders/Action0") as Button):
+		return false
+	free=current_scene.get_node_or_null("FreeView") as Control
+	if not free or not await _leave_landing() or not await _do("Port_manila") or not await _do("SailButton"):
+		return false
+	_key(KEY_K)
+	await _settle()
+	if not bool(free.get_meta("full_sail_ready",false)) or not await _shot("14-順風可借風"):
+		_fail("順風的真實航段應在甲板能借風")
+		return false
+	var date := int(free.get_meta("day",-1))
+	var food := int(free.get_meta("supplies",-1))
+	var pos := _location()
+	_key(KEY_U)
+	await _settle()
+	if int(free.get_meta("day",-1))!=date+1 or int(free.get_meta("supplies",-1))!=food-3 or _location()==pos or free.get_meta("destination","")!="manila" or bool(free.get_meta("full_sail_ready",true)):
+		_fail("借風要有真實位移、日曆與糧帳，只能用一回")
+		return false
+	if not await _shot("15-順風真實前進"):
+		return false
+	print("FREE_TAILWIND_REAL_VOYAGE_WITH_EXTRA_RATIONS_OK")
+	return await _do("ReturnTitle")
+
 func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--screenshots="):
@@ -1155,6 +1179,8 @@ func _run() -> void:
 	if not await _test_deck_lens():
 		return
 	if not await _try_fog_deck():
+		return
+	if not await _try_full_sail():
 		return
 	print("FREE_WALKTHROUGH_OK")
 	quit(0)
