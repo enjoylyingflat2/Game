@@ -17,16 +17,16 @@ public sealed partial class World
     public IReadOnlyList<Meeting> Meetings=>State.Meetings;
     public IReadOnlyList<ReplayFrame> Replay=>frames;
     readonly List<ReplayFrame> frames=new();
-    readonly bool recording;
+    readonly bool recording,coastalOffers;
     public World(Catalog catalog,int seed,bool recordReplay=false)
         : this(catalog,seed,recordReplay,[]) {}
 
     // Demo charters are separate accounts, not free modifiers to stock or prices.
     // The persistent/simulation world keeps its ordinary roster by default.
-    internal World(Catalog catalog,int seed,bool recordReplay,IReadOnlyList<DemoCharter> charters)
+    internal World(Catalog catalog,int seed,bool recordReplay,IReadOnlyList<DemoCharter> charters,bool coastalOffers=false)
     {
         this.catalog=catalog; ports=catalog.Ports.ToDictionary(p=>p.Id); goods=catalog.Goods.ToDictionary(g=>g.Id);
-        recording=recordReplay; State=new WorldState{Seed=seed};
+        recording=recordReplay; this.coastalOffers=coastalOffers; State=new WorldState{Seed=seed};
         foreach(var port in catalog.Ports)
         {
             var m=new MarketState(); State.Markets.Add(port.Id,m);
@@ -102,6 +102,8 @@ public sealed partial class World
         switch(c.Kind)
         {
             case "buy":case "sell": return Trade(c,s,m);
+            case "buyer-offer": return PostBuyerOffer(c,s);
+            case "buyer-deliver": return AcceptBuyerOffer(c,s);
             case "sail":return Depart(c.Actor,s,c.Target,false);
             case "refill":
                 if(c.Quantity>120-s.Supplies) return Outcome.No("supplies-limit");
@@ -126,14 +128,14 @@ public sealed partial class World
     static int RemainingQuota(ShipState s,Good good)=>Math.Max(1,
         good.TargetStock*(12+6*s.Halls.GetValueOrDefault(s.Port))/100)-s.Purchased.GetValueOrDefault(QuotaWindow(s,good));
 
-    Outcome PriceTrade(ShipState s,MarketState m,Good good,int n,bool buy)
+    Outcome PriceTrade(string actor,ShipState s,MarketState m,Good good,int n,bool buy)
     {
         if(n<1)return Outcome.No("quantity");
         int stock=m.Stock[good.Id],carried=s.Cargo.GetValueOrDefault(good.Id);
         if(buy)
         {
             if(n>stock)return Outcome.No("stock");
-            if(n>s.Capacity-s.Cargo.Values.Sum())return Outcome.No("capacity");
+            if(n>s.Capacity-s.Cargo.Values.Sum()-OfferReservedSpace(actor))return Outcome.No("capacity");
             if(n>RemainingQuota(s,good))return Outcome.No("quota");
         }
         else if(n>carried)return Outcome.No("cargo");
@@ -150,7 +152,7 @@ public sealed partial class World
         if(!goods.TryGetValue(code,out var g))
             return (0,0,Outcome.No("good"),Outcome.No("good"));
         var m=State.Markets[s.Port];int stock=m.Stock[code];
-        int ceiling=Math.Min(stock,Math.Min(s.Capacity-s.Cargo.Values.Sum(),RemainingQuota(s,g)));
+        int ceiling=Math.Min(stock,Math.Min(s.Capacity-s.Cargo.Values.Sum()-OfferReservedSpace(actor),RemainingQuota(s,g)));
         int maxBuy=0,mult=ports[s.Port].Market[code];long total=0;
         while(maxBuy<ceiling)
         {
@@ -159,7 +161,7 @@ public sealed partial class World
             maxBuy++;
         }
         // All validation and exact cent rounding used at submit time also apply to the selected preview.
-        return (maxBuy,s.Cargo.GetValueOrDefault(code),PriceTrade(s,m,g,units,true),PriceTrade(s,m,g,units,false));
+        return (maxBuy,s.Cargo.GetValueOrDefault(code),PriceTrade(actor,s,m,g,units,true),PriceTrade(actor,s,m,g,units,false));
     }
 
     Outcome Trade(Order c, ShipState s, MarketState m)
@@ -167,7 +169,7 @@ public sealed partial class World
         if(!goods.TryGetValue(c.Target,out var good))return Outcome.No("good");
         int n=c.Quantity;
         bool buy=c.Kind=="buy";
-        var receipt=PriceTrade(s,m,good,n,buy);
+        var receipt=PriceTrade(c.Actor,s,m,good,n,buy);
         if(!receipt.Ok)return receipt;
         m.Stock[good.Id]+=buy?-n:n;
         s.Cash+=buy?-receipt.Cents:receipt.Cents;
@@ -187,7 +189,7 @@ public sealed partial class World
            !s.Known.TryGetValue(destination,out var q)||!q.Bid.TryGetValue(good,out var bid))return null;
         var market=State.Markets[s.Port]; int stock=market.Stock[good];
         int limit=Math.Max(1,g.TargetStock*(12+6*s.Halls.GetValueOrDefault(s.Port))/100);
-        if(quantity>stock||quantity>s.Capacity-s.Cargo.Values.Sum()||quantity>limit-s.Purchased.GetValueOrDefault(s.Port+"/"+good))return null;
+        if(quantity>stock||quantity>s.Capacity-s.Cargo.Values.Sum()-OfferReservedSpace(actor)||quantity>limit-s.Purchased.GetValueOrDefault(s.Port+"/"+good))return null;
         int days=TravelDays(s.Port,destination);long buy=0;
         for(int i=0;i<quantity;i++)buy+=MarketRules.Unit(g.BaseCents,ports[s.Port].Market[good],g.TargetStock,stock-i-1,true);
         if(buy>s.Cash||days>s.Supplies)return null;

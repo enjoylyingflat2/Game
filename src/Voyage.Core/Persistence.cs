@@ -160,6 +160,7 @@ public sealed partial class World
         // IDs, not display labels or positions in arrays, bind accounts and cargo to the catalog.
         var portIds = ports.Keys.ToHashSet(StringComparer.Ordinal);
         var goodIds = goods.Keys.ToHashSet(StringComparer.Ordinal);
+        if (state.BuyerOffer is not null) throw Invalid("free-sailing-charter");
         if (state.Day < 0 || !portIds.SetEquals(state.Markets.Keys) || !Actors.ToHashSet().SetEquals(state.Ships.Keys) ||
             state.Streams.Values.Any(v => v == 0)) throw Invalid("world");
         void CheckQuotes(Dictionary<string, Quote> quotes)

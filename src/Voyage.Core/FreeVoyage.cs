@@ -15,6 +15,9 @@ public sealed record FreeIntelRow(string Port,string PortName,bool Focused,int D
     string? Date,int? AgeNow,int? AgeAtArrival,string? Source);
 public sealed record FreeEvent(string Kind,string Message,int Day);
 public sealed record FreeVisit(string Port,string Name,int Day);
+public sealed record FreeBuyerOffer(string Good,string GoodName,int Units,long TotalCents,string BuyerName,
+    string PostedDate,string DueDate,int DaysLeft,string Port,string PortName,int EtaDays,int Held,
+    string State,bool CanDeliver,long? LocalMarketCents);
 
 /// <summary>The player and the autonomous ships use the same economy, route network and day clock.</summary>
 public sealed class FreeVoyage
@@ -24,6 +27,9 @@ public sealed class FreeVoyage
     private readonly World world;
     private readonly Catalog catalog;
     private readonly MerchantFleet fleet;
+    private readonly CoastalOfferPilot? coastalPilot;
+    private BuyerOffer? knownOffer;
+    private int notedExpiry=-1;
     private readonly Dictionary<string,FreePort> ports;
     private readonly Dictionary<string,string> shipNames;
     private readonly Dictionary<(string,string),RouteGeometry> geometry=new();
@@ -32,8 +38,10 @@ public sealed class FreeVoyage
     public FreeVoyage(string json,int seed=DefaultSeed)
     {
         catalog=Catalog.Parse(json);
-        world=new World(catalog,seed);
-        fleet=new MerchantFleet(catalog.Ports.Select(p=>p.Id),world.Actors,seed);
+        if(CoastalOfferPilot.Fits(catalog))coastalPilot=new CoastalOfferPilot(catalog);
+        world=new World(catalog,seed,false,[],coastalPilot!=null);
+        fleet=new MerchantFleet(catalog.Ports.Select(p=>p.Id),
+            world.Actors.Where(a=>coastalPilot==null||a!=CoastalOfferPilot.Actor),seed);
         Ports=Array.AsReadOnly(catalog.Ports.Select(p=>new FreePort(p.Id,p.Name,p.Lat,p.Lon,
             string.Join("、",p.Market.OrderBy(x=>x.Value).Take(2).Select(x=>catalog.Goods.Single(g=>g.Id==x.Key).Name)))).ToArray());
         ports=Ports.ToDictionary(p=>p.Id,StringComparer.Ordinal);
@@ -51,15 +59,19 @@ public sealed class FreeVoyage
         shipNames.Add("coast3","篷光號");shipNames.Add("coast4","返雲號");
 
         // These are real, paid trading days, not invented remote prices. Start at a busy harbor.
+        coastalPilot?.Prepare(world);
         for(int i=0;i<8;i++) AdvanceWorld();
+        coastalPilot?.DayAtPort(world,null);
+        bool found=DiscoverOffer(false);
         visits.Add(new("yuegang",PortName("yuegang"),world.Day));
-        LastEvent=new("welcome","從月港啟航。先看貨價與補給，選一個你想去的港。",world.Day);
+        LastEvent=new("welcome",found?"從月港啟航。渡月號在碼頭留了一張限期收貨單。":"從月港啟航。先看貨價與補給，選一個你想去的港。",world.Day);
     }
 
     public IReadOnlyList<FreePort> Ports { get; }
     public IReadOnlyList<FreeLane> Lanes { get; }
     public IReadOnlyList<FreeVisit> Visits=>visits.AsReadOnly();
     public FreeEvent? LastEvent { get; private set; }
+    public string? LastOfferResult { get; private set; }
     public bool AtSea=>world.State.Ships[Player].Port.Length==0;
     internal World RulesForTest=>world;
     public string PortName(string id)=>ports.TryGetValue(id,out var port)?port.Name:id;
@@ -207,6 +219,64 @@ public sealed class FreeVoyage
         return result;
     }
 
+    public FreeBuyerOffer? Offer
+    {
+        get
+        {
+            if(knownOffer is not {} offer)return null;
+            var player=world.Observe(Player);
+            int remaining=offer.DueDay-world.Day;
+            bool local=player.Port==offer.Port;
+            int n=player.Cargo.GetValueOrDefault(offer.Good);
+            // Location and the exact local market bid become visible only at the delivery berth.
+            bool ready=local&&remaining>=0&&world.CoastalOffer==offer&&world.Observe(offer.Buyer).Port==offer.Port&&n>=offer.Units;
+            return new(offer.Good,CargoName(offer.Good),offer.Units,offer.TotalCents,Name(offer.Buyer),
+                OfferDate(offer.PostedDay),OfferDate(offer.DueDay),remaining,offer.Port,PortName(offer.Port),
+                local?0:DaysTo(offer.Port),n,remaining<0?"expired":!local?"voyage":ready?"ready":"waiting",ready,
+                local&&n>=offer.Units?world.TradePreview(Player,offer.Good,offer.Units).Sell.Cents:null);
+        }
+    }
+
+    string OfferDate(int day)=>CalendarDate(day).ToString("yyyy/MM/dd",System.Globalization.CultureInfo.InvariantCulture);
+
+    public Outcome DeliverOffer()
+    {
+        var offer=knownOffer;
+        if(offer==null)return Outcome.No("offer-closed");
+        var result=world.Apply(new(Player,"buyer-deliver",offer.Id,offer.Units));
+        if(result.Ok)
+        {
+            LastOfferResult=$"{Name(offer.Buyer)}收了{CargoName(offer.Good)} {result.Units} 件，實收 {Money(result.Cents)}。";
+            knownOffer=null;
+            coastalPilot?.DayAtPort(world,offer);
+            bool another=DiscoverOffer(false);
+            Note("offer-sold",LastOfferResult+(another?"同一艘船在港貼了新的船單。":""));
+        }
+        else Note("blocked",$"未能交貨：{Explain(result.Reason)}。");
+        return result;
+    }
+
+    // A dated term sheet may be copied from its actual harbor or directly from the buyer at a
+    // crossing. Don't inspect its live balance, stock or afloat itinerary to give remote updates.
+    private bool DiscoverOffer(bool metBuyer)
+    {
+        var offer=world.CoastalOffer;
+        if(offer==null||offer==knownOffer)return false;
+        string here=world.Observe(Player).Port;
+        if(!metBuyer&&here!=offer.PostedAt&&
+            !(here==offer.Port&&world.Observe(offer.Buyer).Port==here))return false;
+        knownOffer=offer;
+        return true;
+    }
+
+    private string ExplainMiss(string harbor)
+    {
+        if(knownOffer is not {} offer||offer.Port!=harbor||world.Day<=offer.DueDay||notedExpiry==offer.PostedDay)return "";
+        notedExpiry=offer.PostedDay;
+        LastOfferResult=$"上張{CargoName(offer.Good)}船單已逾 {OfferDate(offer.DueDay)} 的收貨期限；貨仍在船上，可以照常賣。";
+        return LastOfferResult;
+    }
+
     public void Tick()
     {
         var before=world.Observe(Player);
@@ -219,30 +289,46 @@ public sealed class FreeVoyage
             RecordArrival(after.Port);
             return;
         }
-        var contact=world.Meetings.Skip(count).FirstOrDefault(x=>x.First==Player||x.Second==Player);
-        if(contact==null)return;
-        var partner=contact.First==Player?contact.Second:contact.First;
-        var added=after.Known.Values.Where(q=>!before.Known.TryGetValue(q.Port,out var prior)||q.Day>prior.Day)
-            .OrderByDescending(q=>q.Day).FirstOrDefault();
-        LastEvent=new("encounter",added==null
-            ?$"海上遇見{Name(partner)}，這次沒有更新的報價。"
-            :$"海上遇見{Name(partner)}；收到{PortName(added.Port)}第 {added.Day} 日的報價。看看是否值得改道。",
-            world.Day);
+        string missed=ExplainMiss(after.Port);
+        var contacts=world.Meetings.Skip(count).Where(x=>x.First==Player||x.Second==Player).ToArray();
+        bool metBuyer=contacts.Any(x=>x.First==CoastalOfferPilot.Actor||x.Second==CoastalOfferPilot.Actor);
+        bool learned=DiscoverOffer(metBuyer);
+        if(contacts.FirstOrDefault() is {} contact)
+        {
+            var partner=contact.First==Player?contact.Second:contact.First;
+            var added=after.Known.Values.Where(q=>!before.Known.TryGetValue(q.Port,out var prior)||q.Day>prior.Day)
+                .OrderByDescending(q=>q.Day).FirstOrDefault();
+            string brief=added==null?$"海上遇見{Name(partner)}，這次沒有更新的報價。"
+                :$"海上遇見{Name(partner)}；收到{PortName(added.Port)}第 {added.Day} 日的報價。看看是否值得改道。";
+            Note("encounter",brief+(learned?$"另從{Name(knownOffer!.Buyer)}收到一張新船單。":""));
+        }
+        else if(missed!=""||learned)Note("offer-news",missed+(learned?"碼頭多了一張限期船單。":""));
     }
 
     private void AdvanceWorld()
     {
+        var prior=world.CoastalOffer;
         fleet.Act(world);
         if(!world.Apply(new(Player,"tick")).Ok)throw new InvalidOperationException("時間沒有前進。");
+        if(world.Day>8&&coastalPilot!=null)
+        {
+            coastalPilot.ClearArrivingCargo(world);
+            coastalPilot.DayAtPort(world,prior);
+        }
     }
 
     private void RecordArrival(string port)
     {
         bool newPort=visits.All(v=>v.Port!=port);
         visits.Add(new(port,PortName(port),world.Day));
-        LastEvent=new("arrival",newPort
+        string marketNews=ExplainMiss(port);
+        bool learned=DiscoverOffer(false);
+        if(knownOffer is {} current&&current.Port==port&&world.Day<=current.DueDay)
+            marketNews+=$"船單在此交貨：{CargoName(current.Good)} {current.Units} 件。";
+        else if(learned)marketNews+="碼頭有新船單。";
+        LastEvent=new("arrival",(newPort
             ?$"第一次靠泊{PortName(port)}。在地貨：{ports[port].Specialty}，可讀已送達的商情。"
-            :$"抵達{PortName(port)}。可交易、整補，或找下一條商路。",world.Day);
+            :$"抵達{PortName(port)}。可交易、整補，或找下一條商路。")+marketNews,world.Day);
     }
 
     private void Note(string kind,string text)=>LastEvent=new(kind,text,world.Day);
@@ -251,6 +337,8 @@ public sealed class FreeVoyage
         "at-sea"=>"海上不能操作港口櫃檯", "quantity"=>"件數至少為一", "stock"=>"港口存貨不足，其他商船也在買",
         "quota"=>"超過本交易窗的剩餘額度", "capacity"=>"貨艙空位不夠", "cash"=>"現金不足",
         "cargo"=>"船上沒有足夠貨物", "supplies"=>"存糧撐不到那個港", "supplies-limit"=>"船上最多裝 120 天補給",
+        "offer-closed"=>"船單已結清或逾期", "offer-berth"=>"需停在指定交貨港", "offer-wait"=>"買家還未靠泊",
+        "offer-cargo"=>"船上貨物不足，必須整批交付", "offer-lot"=>"買家只收整批", "offer-room"=>"買家貨艙不足",
         "route"=>"已在這個港或走同一條航線", "port"=>"找不到港口", "good"=>"找不到這項貨物", _=>reason
     };
     private static string Money(long cents)=>(cents/100m).ToString("0.00",System.Globalization.CultureInfo.InvariantCulture);

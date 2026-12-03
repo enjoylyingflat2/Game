@@ -60,6 +60,8 @@ public sealed partial class World
     Outcome Depart(string actor,ShipState s,string dest,bool reroute)
     {
         if(!ports.ContainsKey(dest))return Outcome.No("port");
+        if(ActiveBuyerOffer is {} offer&&offer.Buyer==actor&&
+            (reroute||dest!=offer.Port||s.Port!=offer.PostedAt))return Outcome.No("offer-itinerary");
         if(reroute && (s.Port!=""||dest==s.Destination))return Outcome.No("route");
         if(!reroute && (s.Port==""||dest==s.Port))return Outcome.No("route");
         var path=reroute?ToPortFromSea(s,dest):catalog.Route(s.Port,dest,Month).Select(Full).ToList();
@@ -74,6 +76,7 @@ public sealed partial class World
     void Advance()
     {
         State.Day++;
+        ExpireBuyerOffer();
         foreach(var (p,m) in State.Markets)
         {
             foreach(var g in goods.Values)

@@ -4,7 +4,8 @@ using Voyage.Data;
 
 namespace Voyage.Core;
 
-public sealed record Order(string Actor,string Kind,string Target="",int Quantity=1,int Version=-1);
+public sealed record Order(string Actor,string Kind,string Target="",int Quantity=1,int Version=-1,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BuyerTerms? Offer=null);
 public sealed record Outcome(bool Ok,string Reason,int Units=0,long Cents=0)
 {
     internal static Outcome No(string reason) => new(false,reason);
@@ -50,6 +51,8 @@ internal sealed class WorldState
 {
     public int Day {get;set;}
     public int Seed {get;set;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public BuyerOffer? BuyerOffer {get;set;}
     public Dictionary<string,ShipState> Ships {get;set;}=new();
     public Dictionary<string,MarketState> Markets {get;set;}=new();
     public Dictionary<string,uint> Streams {get;set;}=new();
