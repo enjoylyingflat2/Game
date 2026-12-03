@@ -246,6 +246,7 @@ public sealed partial class FreeVoyage
 
     public Outcome SetCourse(string port)
     {
+        if(TideChoice!=null)return Outcome.No("tide-choice-required");
         RememberDockStep("course",port);
         bool atSea=world.Observe(Player).Port=="";
         var result=world.Apply(new(Player,atSea?"reroute":"sail",port));
