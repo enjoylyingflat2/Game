@@ -2,6 +2,7 @@ extends SceneTree
 
 # This harness never invokes a C# method or emits a Button signal directly.
 var folder := ""
+var cargo_picture_seen: Dictionary={}
 var free: Control
 var ambient_unpaused := false
 
@@ -100,6 +101,20 @@ func _choose(id: String, index: int, check_mixed: bool=false) -> bool:
 			_fail("海上商情沒有可選的混裝貨物")
 			return false
 	var prefix := "MarketChoice" if id=="GoodSelector" else "ReportChoice"
+	if not cargo_picture_seen.get(id,false):
+		var opener := _button(id)
+		if not opener or not opener.icon or opener.icon.get_size()!=Vector2(128,128):
+			_fail("貨物選擇按鈕欠水彩圖示："+id)
+			return false
+		for n in 8:
+			var cargo := _button(prefix+str(n))
+			if not cargo or not cargo.icon or cargo.icon.get_size()!=Vector2(128,128):
+				_fail("八種貨之一沒有實際載入圖示："+prefix+str(n))
+				return false
+		if id=="GoodSelector" and not await _shot("01c-八種水彩貨圖"):
+			return false
+		cargo_picture_seen[id]=true
+		print("FREE_CARGO_ART_OK ",id)
 	if not await _keyboard_accept(prefix+str(index)):
 		return false
 	if panel.is_visible_in_tree():
