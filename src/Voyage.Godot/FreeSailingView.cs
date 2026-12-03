@@ -119,7 +119,19 @@ public partial class FreeSailingView : Control
             BackToDock=()=>{detailsOpen=false;tab="harbor";Refresh();},Visible=false};
         chartPanel.AddChild(landing);landing.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         drawer=new PanelContainer{Name="DetailsDrawer",CustomMinimumSize=new Vector2(366,0)};
-        drawer.AddThemeStyleboxOverride("panel",Box(Paper,new("#b8a882"),13,14));middle.AddChild(drawer);
+        const string ledgerPaper="res://Art/Ui/ledger-paper-b.webp";
+        if(ResourceLoader.Exists(ledgerPaper)&&GD.Load<Texture2D>(ledgerPaper) is {} paneArt)
+        {
+            var matched=new StyleBoxTexture {
+                Texture=paneArt,TextureMarginLeft=33,TextureMarginRight=33,
+                TextureMarginTop=28,TextureMarginBottom=28,ContentMarginTop=17,
+                ContentMarginBottom=14,ContentMarginLeft=15,ContentMarginRight=15
+            };
+            drawer.AddThemeStyleboxOverride("panel",matched);
+            SetMeta("watercolor_drawer_loaded",true);
+        }
+        else{drawer.AddThemeStyleboxOverride("panel",Box(Paper,new("#b8a882"),13,14));SetMeta("watercolor_drawer_loaded",false);}
+        middle.AddChild(drawer);
         drawer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         seaNotice=new SeaNotice{Name="SeaNotice",Read=ReadCrossing,Resume=ResumeSailing};
         middle.AddChild(seaNotice);
@@ -154,21 +166,27 @@ public partial class FreeSailingView : Control
         journal=Col(rail);Line(journal,"航簿",21,Gold);
         AddDockSaveControls();AddCourierJournalControls();
         log=Line(journal,"",15,Ivory);log.Name="HarborLog";
-        market=Col(rail);Line(market,"港口交易",21,Gold);
+        market=Col(rail);Line(market,"交易所",21,Gold);
         goods=Act(market,"GoodSelector","",()=>OpenPicker(false));
         goods.Alignment=HorizontalAlignment.Left;
         prices=Line(market,"",16,Ivory);
         var q=Row(market);Line(q,"件數",15,Muted,false);
         qtyMinus=Act(q,"QtyMinus","−",()=>quantity.Value--);
         quantity=new SpinBox{Name="TradeQuantity",MinValue=1,MaxValue=Game.Status.Capacity,Step=1,Value=1,CustomMinimumSize=new Vector2(85,0)};
-        q.AddChild(quantity);quantity.GetLineEdit().ContextMenuEnabled=false;
+        q.AddChild(quantity);
+        var amountEntry=quantity.GetLineEdit();
+        amountEntry.ContextMenuEnabled=false;
+        amountEntry.AddThemeColorOverride("font_color",Ivory);
+        amountEntry.AddThemeColorOverride("font_uneditable_color",Muted);
+        amountEntry.AddThemeStyleboxOverride("normal",Box(new("#fbefd6"),new("#b39b72"),7,4));
+        amountEntry.AddThemeStyleboxOverride("read_only",Box(new("#e4d9bd"),new("#b39b72"),7,4));
         quantity.ValueChanged+=_=>Refresh();
         qtyPlus=Act(q,"QtyPlus","＋",()=>quantity.Value++);
         var tr=Row(market);buy=Act(tr,"BuyOne","買進 [B]",()=>Trade(true));sell=Act(tr,"SellOne","賣出 [S]",()=>Trade(false));
         var quick=Row(market);
         qtyMin=Act(quick,"QtyMin","一件",()=>quantity.Value=1);
-        buyMax=Act(quick,"BuyMax","按買上限",()=>FillMaximum(true));
-        sellMax=Act(quick,"SellMax","按全賣量",()=>FillMaximum(false));
+        buyMax=Act(quick,"BuyMax","買上限",()=>FillMaximum(true));
+        sellMax=Act(quick,"SellMax","全賣量",()=>FillMaximum(false));
         tradeHint=Line(market,"",14,Gold);
         tradeHint.CustomMinimumSize=new Vector2(0,19);tradeHint.Name="TradeHint";
         marketLedger=Act(market,"MarketReceipts","碼頭近帳",()=>{receiptsOpen=!receiptsOpen;Refresh();});
@@ -474,7 +492,7 @@ public partial class FreeSailingView : Control
         var manifest=Game.Manifest();
         var trading=manifest.First(x=>x.Id==good);
         var reading=manifest.First(x=>x.Id==reportGood);
-        goods.Text=$"{trading.Name}  ▾";
+        goods.Text=$"{trading.Name}　船上 {trading.Held}  ▾";
         reportGoods.Text=$"{reading.Name} · 船上 {reading.Held}  ▾";
         CargoIllustrations.Set(goods,CargoIllustrations.Load(good));
         CargoIllustrations.Set(reportGoods,CargoIllustrations.Load(reportGood));
@@ -485,8 +503,8 @@ public partial class FreeSailingView : Control
         buy.Disabled=!dock||preview.BuyCents==null;sell.Disabled=!dock||preview.SellCents==null;
         buyMax.Disabled=!dock||preview.MaxBuy<=0;sellMax.Disabled=!dock||preview.MaxSell<=0;
         prices.Text=item==null?"海上無交易所，靠港後開市。":
-            $"單件買 {Money(item.AskCents)}　賣 {Money(item.BidCents)}\n庫存 {item.Stock}　船上 {item.Held}　可買 {preview.MaxBuy}／可賣 {preview.MaxSell}"+
-            $"\n{n} 件總額：買 {(preview.BuyCents is long bc?Money(bc):"—")}／賣 {(preview.SellCents is long sc?Money(sc):"—")}";
+            $"{n} 件　買 {(preview.BuyCents is long bc?Money(bc):"—")}　賣 {(preview.SellCents is long sc?Money(sc):"—")}"+
+            $"\n單件　買 {Money(item.AskCents)}　賣 {Money(item.BidCents)}　庫存 {item.Stock}";
         tradeHint.Text=(!dock||preview.BuyCents!=null)?"":preview.MaxBuy>0?$"這筆 {n} 件，剩餘可買 {preview.MaxBuy} 件。":
             EmptyBuyHint(Game.TradePreview(good,1).BuyBlock);
         receipts.Visible=receiptsOpen;

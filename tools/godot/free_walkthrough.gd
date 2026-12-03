@@ -143,6 +143,11 @@ func _blocked_quantity() -> bool:
 	if absf(buy.get_global_rect().position.y-button_y)>1.0:
 		_fail("改件數讓買賣按鈕跳位")
 		return false
+	if not bool(free.get_meta("watercolor_drawer_loaded",false)):
+		_fail("船務抽屜應真正載入 B 水彩帳頁，不得退成未貼圖的框")
+		return false
+	if not await _shot("00d-交易帳頁水彩"):
+		return false
 	print("FREE_TRADE_LAYOUT_OK")
 	return true
 
