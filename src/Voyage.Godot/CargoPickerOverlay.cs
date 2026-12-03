@@ -44,18 +44,20 @@ public partial class CargoPickerOverlay : Control
         {
             var item=lookup[i];
             bool current=item.Id==selected;
+            var illustration=CargoIllustrations.Load(item.Id);
             var button=new Button {
                 Name=tag+"Choice"+i,
-                Text=(current?"●  ":"     ")+item.Name+(intelligence?$"    船上 {item.Held}":""),
+                Text=(illustration==null?(current?"●  ":"     "):"")+item.Name+(intelligence?$"    船上 {item.Held}":""),
                 CustomMinimumSize=new Vector2(185,31),
                 Alignment=HorizontalAlignment.Left,
                 MouseDefaultCursorShape=CursorShape.PointingHand
             };
+            CargoIllustrations.Set(button,illustration,28);
             button.AddThemeFontSizeOverride("font_size",16);
             button.AddThemeColorOverride("font_color",new Color(current?"#73462e":"#233e35"));
             button.AddThemeColorOverride("font_hover_color",new Color("#233e35"));
             button.AddThemeColorOverride("font_focus_color",new Color("#233e35"));
-            button.AddThemeStyleboxOverride("normal",ChoiceBox(current?"#eed7ad":"#e7ddc3"));
+            button.AddThemeStyleboxOverride("normal",ChoiceBox(current?"#eed7ad":i%2==0?"#eee3cb":"#e8ddc2",current));
             button.AddThemeStyleboxOverride("hover",ChoiceBox("#fff0cc"));
             button.AddThemeStyleboxOverride("pressed",ChoiceBox("#d7c19c"));
             if(current)first=i;
@@ -83,8 +85,10 @@ public partial class CargoPickerOverlay : Control
         ExportInputTrace.Hits(this,options);
     }
 
-    static StyleBoxFlat ChoiceBox(string fill)=>new(){BgColor=new Color(fill),
-        ContentMarginLeft=7,ContentMarginRight=7,ContentMarginTop=3,ContentMarginBottom=3};
+    static StyleBoxFlat ChoiceBox(string fill,bool current=false)=>new(){BgColor=new Color(fill),
+        BorderColor=new Color("#a96247"),BorderWidthLeft=current?2:0,
+        CornerRadiusTopLeft=4,CornerRadiusTopRight=4,CornerRadiusBottomLeft=4,CornerRadiusBottomRight=4,
+        ContentMarginLeft=8,ContentMarginRight=7,ContentMarginTop=3,ContentMarginBottom=3};
 
     public void Close()
     {

@@ -442,6 +442,8 @@ public partial class FreeSailingView : Control
         var reading=manifest.First(x=>x.Id==reportGood);
         goods.Text=$"{trading.Name}  ▾";
         reportGoods.Text=$"{reading.Name} · 船上 {reading.Held}  ▾";
+        CargoIllustrations.Set(goods,CargoIllustrations.Load(good));
+        CargoIllustrations.Set(reportGoods,CargoIllustrations.Load(reportGood));
         int n=(int)quantity.Value;var preview=Game.TradePreview(good,n);
         goods.Disabled=!dock;quantity.Editable=dock;
         qtyMin.Disabled=qtyMinus.Disabled=!dock||n<=1;
