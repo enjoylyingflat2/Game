@@ -301,24 +301,18 @@ public partial class FreeSailingView : Control
         routeStatus.Text=dock?"泊於 "+Game.PortName(s.Port):"航向 "+Game.PortName(s.Destination)+$"　餘 {s.Remaining} 日";
         var place=Game.Ports.First(p=>p.Id==port);bool same=dock&&s.Port==port;
         int eta=same?0:Game.DaysTo(port);
-        course.Text=place.Name+(same?"　／　停泊":$"　／　約 {eta} 日")+
-            (same?"
-特產 "+place.Specialty:s.Supplies>=eta?$"
-預計到港餘糧 {s.Supplies-eta} 日":$"
-尚缺船糧 {eta-s.Supplies} 日");
+        string detail=same?"特產 "+place.Specialty:s.Supplies>=eta
+            ?$"預計到港餘糧 {s.Supplies-eta} 日":$"尚缺船糧 {eta-s.Supplies} 日";
+        course.Text=place.Name+(same?"　／　停泊":$"　／　約 {eta} 日")+System.Environment.NewLine+detail;
         sail.Text=dock?"起錨前往 "+place.Name:"改航 "+place.Name;sail.Disabled=same||(!dock&&s.Destination==port);
         wait.Disabled=supply.Disabled=!dock;
         if(journal.IsVisibleInTree())
         {
             var visited=Game.Visits.Select(v=>v.Port).Distinct().Count();
             string harbors=string.Join("  ",Game.Visits.TakeLast(5).Select(v=>$"{v.Name}・{v.Day}日"));
-            log.Text=$"已到訪 {visited}/{Game.Ports.Count} 港
-{harbors}
-
-"+
-                string.Join("
-
-",eventBook.AsEnumerable().Reverse().Select(e=>$"第 {e.Day} 日　{e.Message}"));
+            var line=System.Environment.NewLine;
+            log.Text=$"已到訪 {visited}/{Game.Ports.Count} 港"+line+harbors+line+line+
+                string.Join(line+line,eventBook.AsEnumerable().Reverse().Select(e=>$"第 {e.Day} 日　{e.Message}"));
         }
         var item=Game.Market().FirstOrDefault(x=>x.Id==good);
         var manifest=Game.Manifest();
