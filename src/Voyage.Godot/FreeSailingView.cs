@@ -91,7 +91,8 @@ public partial class FreeSailingView : Control
     void OpenPicker(bool intelligence)
     {
         if(!intelligence&&Game.AtSea)return;
-        picker.Open(intelligence?reportGoods:goods,Game.Manifest(),intelligence?reportGood:good,intelligence,id=>{
+        var choices=intelligence?Game.Manifest():Game.Market().Select(row=>new FreeCargoChoice(row.Id,row.Name,row.Held)).ToArray();
+        picker.Open(intelligence?reportGoods:goods,choices,intelligence?reportGood:good,intelligence,id=>{
             if(intelligence)reportGood=id;else good=id;
             Refresh();
         });
