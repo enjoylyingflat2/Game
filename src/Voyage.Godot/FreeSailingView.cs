@@ -204,7 +204,7 @@ public partial class FreeSailingView : Control
         if(!yuegang&&landing.Visible)landing.Hide();
         bool inHarbor=yuegang&&landing.Visible;
         if(!inHarbor&&(tab is "tavern" or "supplies"))tab="harbor";
-        chart.Visible=!inHarbor;quayArt.Visible=!inHarbor;
+        chart.Visible=!inHarbor;quayArt.Visible=!inHarbor;sail.Visible=!inHarbor;
         portTitle.Text=inHarbor?"月 港 信 局   ／   靠 泊":"月 港 信 局   ／   海 圖";
         harbor.Visible=tab=="harbor";market.Visible=tab=="market";reports.Visible=tab=="reports";offers.Visible=tab=="offers";
         tavern.Visible=inHarbor&&tab=="tavern";pantry.Visible=inHarbor&&tab=="supplies";
