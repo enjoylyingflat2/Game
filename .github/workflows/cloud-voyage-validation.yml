@@ -67,7 +67,7 @@ jobs:
           fi
           xvfb-run -a bash tools/godot/walkthrough.sh artifacts/首航.png
       - name: 自由航行真實輸入與截圖
-        run: xvfb-run -a bash tools/godot/free_walkthrough.sh artifacts/free-voyage
+        run: xvfb-run -a -s '-screen 0 1600x1000x24' bash tools/godot/free_walkthrough.sh artifacts/free-voyage
       - name: 保留驗收輸出
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

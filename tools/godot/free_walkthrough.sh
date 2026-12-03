@@ -12,9 +12,9 @@ args=(--path "$project" --script "$repo/tools/godot/free_walkthrough.gd")
 if (( $# )); then
   screenshot_dir="$(realpath -m "$1")"
   mkdir -p "$screenshot_dir"
-  args+=(-- "--screenshots=$screenshot_dir")
+  args+=(-- --voyage-seed=1628 "--screenshots=$screenshot_dir")
 else
-  args=(--headless "${args[@]}")
+  args=(--headless "${args[@]}" -- --voyage-seed=1628)
 fi
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
@@ -25,9 +25,12 @@ if grep -E "(ERROR):.*(focus_entered|tree_exited)|^SCRIPT ERROR:" "$log"; then
 fi
 grep -Fxq 'YUEGANG_LANDING_OK' "$log"
 grep -Fxq 'YUEGANG_ARRIVAL_OK' "$log"
+grep -Fxq 'FREE_OFFER_PICK_OK' "$log"
 grep -Fxq 'FREE_WALKTHROUGH_OK' "$log"
 grep -Eq '^FREE_OFFER_HANDOVER tayouan silk cost=[0-9]+ paid=[0-9]+$' "$log"
 grep -Eq '^FREE_OFFER_HANDOVER manila sugar cost=[0-9]+ paid=[0-9]+$' "$log"
 if [[ -n "${screenshot_dir:-}" ]]; then
-  for screenshot in 00-月港水彩入口 01b-月港酒館 01-月港 02-航行 02b-海上換貨 03-大員 04-船傳商情 05-生絲船單-出發 05-生絲船單-交貨 06-蔗糖船單-出發 06-蔗糖船單-交貨 07-回到月港; do test -s "$screenshot_dir/$screenshot.png"; done
+  grep -Fxq 'FREE_CHART_VIEWPORT 1280x720 EDGES_OK' "$log"
+  grep -Fxq 'FREE_CHART_VIEWPORT 1280x800 EDGES_OK' "$log"
+  for screenshot in 海圖-1280x720 海圖-1280x800 00-月港水彩入口 01b-月港酒館 01-月港 02-航行 02b-海上換貨 03-大員 04-船傳商情 05-生絲船單-出發 05-生絲船單-交貨 06-蔗糖船單-出發 06-蔗糖船單-交貨 07-回到月港; do test -s "$screenshot_dir/$screenshot.png"; done
 fi

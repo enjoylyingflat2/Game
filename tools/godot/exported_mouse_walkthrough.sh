@@ -14,7 +14,7 @@ cleanup() {
 }
 trap cleanup EXIT
 env -u DOTNET_ROOT -u DOTNET_ROOT_X64 PATH=/usr/bin:/bin XDG_DATA_HOME="$scratch/data" \
-  stdbuf -oL -eL ./Voyage --display-driver x11 --audio-driver Dummy --resolution 1120x680 --position 0,0 -- --export-input-trace >"$trace" 2>&1 &
+  stdbuf -oL -eL ./Voyage --display-driver x11 --audio-driver Dummy --resolution 1280x720 --position 0,0 -- --export-input-trace --voyage-seed=1628 >"$trace" 2>&1 &
 pid=$!
 die() { echo "Exported mouse walkthrough: $*" >&2; exit 1; }
 health() {
@@ -52,8 +52,11 @@ click() {
   x=${x%%.*}
   y=${y%%.*}
   geometry=$(xdotool getwindowgeometry --shell "$window")
-  grep -qx WIDTH=1120 <<<"$geometry" && grep -qx HEIGHT=680 <<<"$geometry" || die "unexpected viewport: $geometry"
-  ((x > 0 && x < 1120 && y > 0 && y < 680)) || die "control outside viewport: $hit"
+  local width height
+  width=$(sed -n 's/^WIDTH=//p' <<<"$geometry")
+  height=$(sed -n 's/^HEIGHT=//p' <<<"$geometry")
+  [[ $width =~ ^[0-9]+$ && $height =~ ^[0-9]+$ ]] || die "unexpected window geometry: $geometry"
+  ((x > 0 && x < width && y > 0 && y < height)) || die "control outside viewport: $hit (window ${width}x${height})"
   offset=$(wc -l <"$trace")
   echo "X11_CLICK $name at $x,$y"
   xdotool mousemove --window "$window" "$x" "$y"
@@ -75,6 +78,13 @@ if ! grep -Fxq 'VOYAGE_FREE_READY' "$trace"; then
   offset=0
   click Action0
 fi
+for ((i=0; i<150; i++)); do
+  health
+  grep -Fxq VOYAGE_SEA_ART_READY "$trace" && break
+  sleep .1
+done
+grep -Fxq VOYAGE_SEA_ART_READY "$trace" || die 'release sea art did not load'
+click DetailsToggle
 click MarketTab
 grep -Fxq 'VOYAGE_YUEGANG_ART_READY' "$trace" || die 'watercolor asset did not load in the export'
 for pane in market report; do

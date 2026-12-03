@@ -50,7 +50,20 @@ func _click(button: Control) -> bool:
 func _button(id: String) -> Button:
 	return free.find_child(id,true,false) as Button
 
+func _ensure_details() -> bool:
+	if bool(free.get_meta("details_open",false)):
+		return true
+	if not await _click(_button("DetailsToggle")):
+		return false
+	if not bool(free.get_meta("details_open",false)):
+		_fail("詳情按鈕未打開抽屜")
+		return false
+	return true
+
 func _do(id: String) -> bool:
+	if id in ["HarborTab","MarketTab","ReportsTab","OffersTab"]:
+		if not await _ensure_details():
+			return false
 	var button := _button(id)
 	if not button:
 		_fail("找不到按鈕：" + id)
@@ -131,6 +144,41 @@ func _shot(name: String) -> bool:
 	print("FREE_SCREENSHOT ",name)
 	return true
 
+func _check_chart_layout() -> bool:
+	if not bool(free.get_meta("chart_art_ready",false)):
+		_fail("實際海圖沒有載入水彩美術")
+		return false
+	if folder.is_empty():
+		return true
+	for size in [Vector2i(1280,720),Vector2i(1280,800)]:
+		root.size = size
+		await _settle()
+		await RenderingServer.frame_post_draw
+		var frame := root.get_texture().get_image()
+		if not frame or frame.get_size()!=size:
+			_fail("渲染截圖沒有隨視窗縮放到 %s" % size)
+			return false
+		for edge in 4:
+			var nonblack := 0
+			for n in range(1,101):
+				var ix := int(n * (size.x-1) / 101.0)
+				var iy := int(n * (size.y-1) / 101.0)
+				var point: Vector2i = [Vector2i(1,iy),Vector2i(size.x-2,iy),Vector2i(ix,1),Vector2i(ix,size.y-2)][edge]
+				var pixel := frame.get_pixelv(point)
+				if maxf(pixel.r,maxf(pixel.g,pixel.b)) > 0.10:
+					nonblack += 1
+			if nonblack < 20:
+				_fail("海圖畫面 %s 的邊緣 %d 出現黑邊" % [size,edge])
+				return false
+		var label := "海圖-%dx%d" % [size.x,size.y]
+		if frame.save_png(folder.path_join(label+".png"))!=OK:
+			_fail("無法儲存 " + label)
+			return false
+		print("FREE_CHART_VIEWPORT ",size.x,"x",size.y," EDGES_OK")
+	root.size = Vector2i(1280,720)
+	await _settle()
+	return true
+
 func _location() -> Vector2:
 	return Vector2(float(free.get_meta("player_lon",0.0)),float(free.get_meta("player_lat",0.0)))
 
@@ -140,7 +188,7 @@ func _leave_landing() -> bool:
 	var day := int(free.get_meta("day",-1))
 	if not await _do("YuegangBackChart"):
 		return false
-	if bool(free.get_meta("harbor_landing",true)) or int(free.get_meta("day",-1))!=day:
+	if bool(free.get_meta("harbor_landing",true)) or bool(free.get_meta("details_open",true)) or int(free.get_meta("day",-1))!=day:
 		_fail("關閉月港入口不應耗時")
 		return false
 	return true
@@ -148,6 +196,13 @@ func _leave_landing() -> bool:
 func _yuegang_landing() -> bool:
 	if not bool(free.get_meta("harbor_landing",false)) or not bool(free.get_meta("harbor_art_ready",false)):
 		_fail("開始自由航行應顯示月港 B 水彩港景")
+		return false
+	if not free.has_meta("details_open") or bool(free.get_meta("details_open",true)):
+		_fail("進入自由航行時應收起詳情抽屜，先完整顯示港景")
+		return false
+	var log_view := free.find_child("HarborLog",true,false) as Control
+	if log_view and log_view.is_visible_in_tree():
+		_fail("航簿不應在初次打開港景時可見")
 		return false
 	for id in ["Port_yuegang","Port_tayouan","SailButton"]:
 		var control := _button(id)
@@ -172,7 +227,7 @@ func _yuegang_landing() -> bool:
 	if int(free.get_meta("cash_cents",0))>=cash or int(free.get_meta("supplies",0))!=supplies+5 or int(free.get_meta("day",-1))!=day:
 		_fail("補給沒有以現銀購買五日份")
 		return false
-	if not await _leave_landing() or not await _do("YuegangEnterHarbor"):
+	if not await _leave_landing() or not await _check_chart_layout() or not await _do("YuegangEnterHarbor"):
 		return false
 	if not bool(free.get_meta("harbor_landing",false)):
 		_fail("停泊月港時無法從海圖返回港景")
@@ -210,6 +265,32 @@ func _yuegang_tavern() -> bool:
 		_fail("酒館線索或標港不應扣錢、耗時或替玩家出航")
 		return false
 	print("YUEGANG_LANDING_OK")
+	return true
+
+func _choose_offer_without_committing() -> bool:
+	var day := int(free.get_meta("day",-1))
+	var cash := int(free.get_meta("cash_cents",-1))
+	var destination := str(free.get_meta("destination",""))
+	_key(KEY_O)
+	await _settle()
+	if int(free.get_meta("offer_sheet_count",-1))!=2 or free.get_meta("offer_buyer_id","")!="coast2" or free.get_meta("offer_port","")!="tayouan" or free.get_meta("offer_good","")!="silk":
+		_fail("固定種子起航應有兩張已知船單，先顯示大員生絲")
+		return false
+	if not await _do("OfferNext"):
+		return false
+	var dispatch := free.find_child("OfferDispatch",true,false)
+	if free.get_meta("offer_buyer_id","")!="coast4" or free.get_meta("offer_port","")!="macau" or not (dispatch is Control) or not dispatch.is_visible_in_tree() or str(dispatch.get("text")).strip_edges() in ["","<null>"]:
+		_fail("下一張船單應顯示澳門買家與帶話來源")
+		return false
+	if not await _do("OfferNext"):
+		return false
+	if free.get_meta("offer_buyer_id","")!="coast2" or free.get_meta("offer_port","")!="tayouan" or free.get_meta("offer_good","")!="silk":
+		_fail("翻完兩張船單應回到大員生絲船單")
+		return false
+	if int(free.get_meta("day",-1))!=day or int(free.get_meta("cash_cents",-1))!=cash or free.get_meta("destination","")!=destination:
+		_fail("單純翻閱船單不得耗時、扣銀或改航向")
+		return false
+	print("FREE_OFFER_PICK_OK")
 	return true
 
 func _fulfill_offer(good: String, destination: String, units: int, shot: String) -> bool:
@@ -452,6 +533,8 @@ func _run() -> void:
 		return
 	free=current_scene.get_node_or_null("FreeView") as Control
 	if not free or not await _do("SpeedButton") or not await _do("SpeedButton"):
+		return
+	if not await _choose_offer_without_committing():
 		return
 	if not await _fulfill_offer("silk","tayouan",4,"05-生絲船單"):
 		return
