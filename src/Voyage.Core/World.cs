@@ -95,6 +95,13 @@ public sealed partial class World
         if(!State.Ships.TryGetValue(c.Actor,out var s)) return Outcome.No("actor");
         if(c.Quantity<1) return Outcome.No("quantity");
         if(c.Kind is "tick" or "wait"){if(c.Quantity!=1)return Outcome.No("one-day"); Advance(); return Outcome.Yes(1);}
+        if(c.Kind=="survey-watch")
+        {
+            if(c.Quantity!=1||s.Port!=""||s.Supplies<=s.Remaining)return Outcome.No("survey-watch");
+            Log(c.Actor,"survey-watch",s.Origin,s.Destination,1,0);
+            Advance(c.Actor);
+            return Outcome.Yes(1);
+        }
         if(c.Kind=="reroute") return Depart(c.Actor,s,c.Target,true);
         if(c.Kind=="discard-wet")
         {

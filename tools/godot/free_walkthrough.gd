@@ -637,6 +637,55 @@ func _test_course_refill() -> bool:
 		return false
 	return await _inspect_extra_harbor("hoian","HoiAn","agarwood","談沉香","09-會安")
 
+func _test_optional_survey() -> bool:
+	if not await _click(current_scene.get_node_or_null("%Orders/Action0") as Button):
+		return false
+	free=current_scene.get_node_or_null("FreeView") as Control
+	if not free or free.get_meta("port","")!="yuegang":
+		_fail("觀測驗收應從正常新局開船")
+		return false
+	if not await _leave_landing() or not await _do("Port_tayouan") or not await _do("SailButton"):
+		return false
+	if not await _do("SurveyWatch"):
+		return false
+	var until := Time.get_ticks_msec()+12000
+	while free.get_meta("survey_available","")!="white-reef" and Time.get_ticks_msec()<until:
+		await process_frame
+		if bool(free.get_meta("paused",false)) and free.get_meta("survey_available","")=="":
+			if not await _do("PauseButton"):
+				return false
+	if free.get_meta("survey_available","")!="white-reef" or not bool(free.get_meta("paused",false)):
+		_fail("主動瞭望未在真航線看見岸影後停下")
+		return false
+	var day := int(free.get_meta("day",-1))
+	var supplies := int(free.get_meta("supplies",-1))
+	var money := int(free.get_meta("cash_cents",-1))
+	var position := _location()
+	if not await _do("SurveyWatch"):
+		return false
+	if int(free.get_meta("survey_count",0))!=1 or not bool(free.get_meta("survey_art_ready",false)):
+		_fail("停看沒有載入真水彩與海圖新印記")
+		return false
+	if int(free.get_meta("day",-1))!=day+1 or int(free.get_meta("supplies",-1))!=supplies-1 or int(free.get_meta("cash_cents",-1))!=money:
+		_fail("停看只應用一天船糧及一天時間")
+		return false
+	if _location()!=position or free.get_meta("destination","")!="tayouan":
+		_fail("觀測那天本船應停在原處，航向不變")
+		return false
+	if not await _shot("10-白潮礁水彩") or not await _do("SurveyBack") or not await _do("PauseButton"):
+		return false
+	until=Time.get_ticks_msec()+12000
+	while free.get_meta("port","")=="" and Time.get_ticks_msec()<until:
+		await process_frame
+		if bool(free.get_meta("paused",false)):
+			if not await _do("PauseButton"):
+				return false
+	if free.get_meta("port","")!="tayouan" or int(free.get_meta("survey_count",0))!=1:
+		_fail("海圖新印記應保留到大員，不得強制重複")
+		return false
+	print("FREE_SURVEY_REAL_HOLD_AND_ARRIVAL_OK")
+	return await _do("ReturnTitle")
+
 func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--screenshots="):
@@ -869,5 +918,7 @@ func _run() -> void:
 		_fail("實際航行時未觀測到一個不暫停的無決策交會")
 		return
 	print("FREE_AMBIENT_CONTINUES_OK")
+	if not await _test_optional_survey():
+		return
 	print("FREE_WALKTHROUGH_OK")
 	quit(0)

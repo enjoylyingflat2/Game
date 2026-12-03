@@ -40,6 +40,7 @@ public partial class SeaAtlas : Control
     ];
     Texture2D? waterArt,landArt,playerArt,rivalArt,coastalArt,portArt;
     readonly Dictionary<string,AtlasTexture> landmarkSprites=new(StringComparer.Ordinal);
+    readonly Dictionary<string,Texture2D?> surveyArt=new(StringComparer.Ordinal);
     public bool ArtLoaded=>waterArt!=null&&landArt!=null&&playerArt!=null&&rivalArt!=null&&coastalArt!=null&&portArt!=null;
     static Texture2D? Art(string name)
     {
@@ -181,6 +182,18 @@ public partial class SeaAtlas : Control
                 Type(signal+new Vector2(-3.5f,4),hall.ToString(System.Globalization.CultureInfo.InvariantCulture),11,Paper);
             }
             if(p.Id==Selected)DrawArc(v,8,0,Mathf.Tau,24,Gold,2,true);
+        }
+        foreach(var surveyed in Game.Surveyed)
+        {
+            var mark=surveyed.Spot;
+            if(!surveyArt.TryGetValue(mark.Id,out var texture))
+            {
+                string path="res://Art/Survey/"+mark.Id+"-b.webp";
+                surveyArt[mark.Id]=texture=ResourceLoader.Exists(path)?GD.Load<Texture2D>(path):null;
+            }
+            Vector2 at=P(mark.Lat,mark.Lon);
+            if(texture!=null)Icon(texture,at+new Vector2(0,11),25);
+            Type(at+new Vector2(15,15),mark.Name,13,new Color("#193d35"));
         }
         foreach(var ship in Ships.OrderBy(x=>x.Player))
         {
