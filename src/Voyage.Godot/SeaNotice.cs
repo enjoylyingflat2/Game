@@ -11,6 +11,7 @@ public partial class SeaNotice : PanelContainer
     Label nameLine=null!,shortLine=null!,evidenceLine=null!,saluteLine=null!;
     TextureRect portrait=null!;
     string currentPortrait="";
+    bool canResume,readingPlan;
     HBoxContainer actions=null!;
     Button read=null!,resume=null!;
     Godot.Timer expire=null!;
@@ -60,13 +61,19 @@ public partial class SeaNotice : PanelContainer
         shortLine.Text=text;evidenceLine.Text=evidence;evidenceLine.Visible=evidence.Length>0;
         actions.Visible=canRead||choice;
         read.Visible=canRead;
-        resume.Visible=choice;
+        canResume=choice;
+        resume.Visible=choice&&!readingPlan;
         expire.Stop();
         Show();
         if(!choice)expire.Start(3.5);
     }
 
     public void Dismiss(){expire.Stop();Hide();}
+    public void ReadingPlan(bool reading)
+    {
+        readingPlan=reading;
+        resume.Visible=canResume&&!reading;
+    }
 
     static Label MakeLabel(Container p,int size,Color color)
     {

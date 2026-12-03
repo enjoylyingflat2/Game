@@ -940,6 +940,36 @@ func _try_full_sail() -> bool:
 	print("FREE_TAILWIND_REAL_VOYAGE_WITH_EXTRA_RATIONS_OK")
 	return await _do("ReturnTitle")
 
+func _try_captain_brief() -> bool:
+	if not await _click(current_scene.get_node_or_null("%Orders/Action0") as Button):
+		return false
+	free=current_scene.get_node_or_null("FreeView") as Control
+	if not free:
+		return false
+	var date := int(free.get_meta("day",-1))
+	var silver := int(free.get_meta("cash_cents",-1))
+	var supplies := int(free.get_meta("supplies",-1))
+	_key(KEY_C)
+	await _settle()
+	if not bool(free.get_meta("captain_cabin_open",false)) or not bool(free.get_meta("captain_art_ready",false)) or int(free.get_meta("captain_brief_count",0))<1:
+		_fail("新局船長室應印出原創紀行舟和一條有根據的路")
+		return false
+	if not await _shot("16-船長室與真下一步"):
+		return false
+	var port := str(_button("CaptainMark0").get_meta("captain_target",""))
+	_key(KEY_TAB)
+	await _settle()
+	if port.is_empty() or root.gui_get_focus_owner()!=_button("CaptainMark0"):
+		_fail("用 Tab 可從關閉移到第一個可用地圖標記")
+		return false
+	_key(KEY_ENTER)
+	await _settle()
+	if bool(free.get_meta("captain_cabin_open",true)) or free.get_meta("selected_port","")!=port or free.get_meta("port","")!="yuegang" or free.get_meta("destination","missing")!="" or int(free.get_meta("day",0))!=date or int(free.get_meta("supplies",0))!=supplies or int(free.get_meta("cash_cents",0))!=silver:
+		_fail("在船長室讀報、標記，只應指路，不扣錢或真的出港")
+		return false
+	print("FREE_CAPTAIN_BRIEF_REAL_KEYBOARD_AND_MARK_OK")
+	return await _do("ReturnTitle")
+
 func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--screenshots="):
@@ -1181,6 +1211,8 @@ func _run() -> void:
 	if not await _try_fog_deck():
 		return
 	if not await _try_full_sail():
+		return
+	if not await _try_captain_brief():
 		return
 	print("FREE_WALKTHROUGH_OK")
 	quit(0)
