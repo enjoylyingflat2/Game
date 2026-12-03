@@ -25,6 +25,7 @@ public partial class FirstVoyageView : Control
     PanelContainer _paper=null!;
     Control _margins=null!,_masthead=null!,_stageStrip=null!;
     SystemFont? _coverFace;
+    Texture2D? _captainPortrait;
     bool _coverMode;
     const string CoverPath="res://Art/Intro/cover-b.webp";
 
@@ -39,6 +40,8 @@ public partial class FirstVoyageView : Control
         _masthead=GetNode<Control>("Margins/Body/Masthead");
         _stageStrip=GetNode<Control>("%Stages");
         PrepareCover();
+        const string captainPath="res://Art/People/ji-xingzhou-portrait-b.webp";
+        if(ResourceLoader.Exists(captainPath))_captainPortrait=GD.Load<Texture2D>(captainPath);
         _kicker.AddThemeColorOverride("font_color",Red);
         _heading.AddThemeColorOverride("font_color",DarkInk);
         _dispatch.AddThemeColorOverride("font_color",QuietInk);
@@ -230,7 +233,8 @@ public partial class FirstVoyageView : Control
         switch(stage)
         {
             case "quotes":
-                _detail.AddChild(Words("先看報價是第幾天的，再想離靠岸還有多遠。",16,Red));break;
+                AddCaptainOpening();
+                break;
             case "cargo":
                 _detail.AddChild(Words($"空艙 {d.FreeCapacity} 件   ／   可用現金 {Money(d.CashCents)}",18,DarkInk));break;
             case "departure":
@@ -269,6 +273,25 @@ public partial class FirstVoyageView : Control
         }
         SetActions(trip.Finished?["再玩一趟"]:trip.Actions,Click);
     }
+    void AddCaptainOpening()
+    {
+        if(_captainPortrait==null)
+        {
+            _detail.AddChild(Words("先看報價是第幾天的，再想離靠岸還有多遠。",16,Red));
+            return;
+        }
+        var row=new HBoxContainer{Name="CaptainOpening"};
+        row.AddThemeConstantOverride("separation",14);
+        _detail.AddChild(row);
+        row.AddChild(new TextureRect{Name="CaptainPortrait",Texture=_captainPortrait,
+            CustomMinimumSize=new Vector2(138,176),MouseFilter=MouseFilterEnum.Ignore,
+            ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,StretchMode=TextureRect.StretchModeEnum.KeepAspectCentered});
+        var copy=new VBoxContainer{SizeFlagsHorizontal=SizeFlags.ExpandFill,SizeFlagsVertical=SizeFlags.ShrinkCenter};
+        row.AddChild(copy);
+        copy.AddChild(Words("紀行舟　／　海信號船長",18,Red));
+        copy.AddChild(Words("「先看報價是第幾天的，再想離靠岸還有多遠。」",17,DarkInk));
+    }
+
     void Row(string label,string value,bool accent=false)
     {
         Color color=accent?Red:DarkInk;
