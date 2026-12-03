@@ -30,6 +30,7 @@ public sealed partial class FreeVoyage
 {
     public const int DefaultSeed=1628;
     const string Player="player";
+    private const int FirstFreeSailingDay=8;
     private readonly World world;
     private readonly Catalog catalog;
     private readonly MerchantFleet fleet;
@@ -46,6 +47,8 @@ public sealed partial class FreeVoyage
     public FreeVoyage(string json,int seed=DefaultSeed)
     {
         catalog=Catalog.Parse(json);
+        dockCatalogText=json;
+        dockCatalogHash=DockHash(json);
         if(CoastalOfferPilot.Fits(catalog))
             foreach(var id in new[]{CoastalOfferPilot.First,CoastalOfferPilot.Second})buyers.Add(id,new(catalog,id));
         world=new World(catalog,seed,false,[],buyers.Count>0);
@@ -69,7 +72,7 @@ public sealed partial class FreeVoyage
 
         // These are real, paid trading days, not invented remote prices. Start at a busy harbor.
         foreach(var b in buyers.Values)b.Prepare(world);
-        for(int i=0;i<8;i++) AdvanceWorld();
+        for(int i=0;i<FirstFreeSailingDay;i++) AdvanceWorld();
         foreach(var b in buyers.Values)b.DayAtPort(world,null);
         var found=DiscoverAtPort();
         visits.Add(new("yuegang",PortName("yuegang"),world.Day));
@@ -211,8 +214,16 @@ public sealed partial class FreeVoyage
         return p.Port==""?world.RedirectDays(Player,port):world.TravelDays(p.Port,port);
     }
 
-    public Outcome Buy(string good,int n)=>Trade(good,n,true);
-    public Outcome Sell(string good,int n)=>Trade(good,n,false);
+    public Outcome Buy(string good,int n)
+    {
+        RememberDockStep("buy",good,n);
+        return Trade(good,n,true);
+    }
+    public Outcome Sell(string good,int n)
+    {
+        RememberDockStep("sell",good,n);
+        return Trade(good,n,false);
+    }
     private Outcome Trade(string good,int n,bool buy)
     {
         string action=buy?"買進":"賣出";
@@ -225,6 +236,7 @@ public sealed partial class FreeVoyage
 
     public Outcome Refill(int n)
     {
+        RememberDockStep("refill",quantity:n);
         var result=world.Apply(new(Player,"refill","",n));
         Note(result.Ok?"refill":"blocked",result.Ok
             ?$"補給裝船，增加 {result.Units} 天；扣款 {Money(result.Cents)}。"
@@ -234,6 +246,7 @@ public sealed partial class FreeVoyage
 
     public Outcome SetCourse(string port)
     {
+        RememberDockStep("course",port);
         bool atSea=world.Observe(Player).Port=="";
         var result=world.Apply(new(Player,atSea?"reroute":"sail",port));
         Note(result.Ok?(atSea?"turn":"departure"):"blocked",result.Ok
@@ -254,6 +267,7 @@ public sealed partial class FreeVoyage
 
     public bool SelectOffer(string buyerId)
     {
+        RememberDockStep("select-offer",buyerId);
         if(!papers.ContainsKey(buyerId))return false;
         selectedBuyer=buyerId;return true;
     }
@@ -284,6 +298,7 @@ public sealed partial class FreeVoyage
 
     public Outcome DeliverOffer()
     {
+        RememberDockStep("deliver");
         var offer=knownOffer;
         if(offer==null)return Outcome.No("offer-closed");
         var result=world.Apply(new(Player,"buyer-deliver",offer.Id,offer.Units));
@@ -330,6 +345,7 @@ public sealed partial class FreeVoyage
 
     public void Tick()
     {
+        RememberDockStep("tick");
         var before=world.Observe(Player);
         var count=world.Meetings.Count;
         var onBoard=world.LiveOffers();
@@ -425,7 +441,7 @@ public sealed partial class FreeVoyage
         fleet.Act(world);
         if(watchedYuegang)WatchYuegangDepartures(firstReceipt);
         if(!world.Apply(new(Player,"tick")).Ok)throw new InvalidOperationException("時間沒有前進。");
-        if(world.Day<=8)return;
+        if(world.Day<=FirstFreeSailingDay)return;
         foreach(var (id,pilot) in buyers)
         {
             pilot.ClearArrivingCargo(world);
