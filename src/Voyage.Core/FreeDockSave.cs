@@ -59,6 +59,7 @@ public sealed partial class FreeVoyage
         if(tideBook.Prepared)digest=DockHash(digest+":tide:"+JsonSerializer.Serialize(tideBook,DockJson));
         if(askedCourierDay is int opened)digest=DockHash(digest+":courier-asked:"+opened.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if(surveyed.Count>0)digest=DockHash(digest+":survey:"+JsonSerializer.Serialize(surveyed,DockJson));
+        if(northChartState!="")digest=DockHash(digest+":north-chart:"+northChartState+":"+northChartDay.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return digest;
     }
 
@@ -127,6 +128,7 @@ public sealed partial class FreeVoyage
                     if(!planned)throw BadDock("霧潮操船時機不符");
                     break;
                 case "survey-watch":if(!result.SurveyWhileAfloat(step.Target))throw BadDock("海圖觀測時機不符");break;
+                case "north-chart":if(!result.NorthChartAction(step.Target))throw BadDock("潮冊交付時機不符");break;
                 case "hall":result.UpgradeHall();break;
             }
         }
@@ -165,6 +167,7 @@ public sealed partial class FreeVoyage
             "courier-letter"=>step.Quantity==0&&ValidCourierAction(step.Target),
             "crew"=>step.Quantity==0&&step.Target=="lin",
             "survey-watch"=>step.Quantity==0&&ValidSurveyId(step.Target),
+            "north-chart"=>step.Quantity==0&&step.Target is ("leave" or "carry" or "relay"),
             "hall"=>step.Quantity==0&&step.Target.Length==0,
             "tide-watch"=>step.Quantity==0&&step.Target is ("prepare" or "direct" or "shelter"),
             _=>false

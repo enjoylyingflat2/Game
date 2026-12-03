@@ -165,7 +165,7 @@ public partial class FreeSailingView : Control
             if(refillNeed>0&&!refillRoute.Disabled)Command(()=>Game.Refill(refillNeed));
         });
         journal=Col(rail);Line(journal,"航簿",21,Gold);
-        AddDockSaveControls();AddCourierJournalControls();AddTideJournalControls();AddSurveyJournal();
+        AddDockSaveControls();AddCourierJournalControls();AddTideJournalControls();AddSurveyJournal();AddNorthChartJournal();
         log=Line(journal,"",15,Ivory);log.Name="HarborLog";
         market=Col(rail);Line(market,"交易所",21,Gold);
         goods=Act(market,"GoodSelector","",()=>OpenPicker(false));
@@ -244,7 +244,7 @@ public partial class FreeSailingView : Control
         });
 
         AddCourierTavernControls();
-        AddCrewTavernControls();
+        AddCrewTavernControls();AddNorthChartTavern();
         pantry=Col(rail);pantryTitle=Line(pantry,"月港補給碼頭",20,Gold);
         pantryStock=Line(pantry,"",16,Ivory);
         pantryBuy=Act(pantry,"YuegangBuySupplies","裝五日份",()=>Command(()=>Game.Refill(5)));
@@ -472,7 +472,7 @@ public partial class FreeSailingView : Control
         enterHarbor.Visible=composed&&!inHarbor;
         if(enterHarbor.Visible)enterHarbor.Text="入"+Game.PortName(s.Port)+" [H]";
         if(tavern.Visible)RefreshTavern();
-        RefreshDockSave(dock);RefreshCourier();RefreshTide();RefreshSurvey();
+        RefreshDockSave(dock);RefreshCourier();RefreshTide();RefreshSurvey();RefreshNorthChart();
         if(pantry.Visible)
         {
             pantryTitle.Text=Game.PortName(s.Port)+"補給碼頭";
@@ -593,7 +593,7 @@ public partial class FreeSailingView : Control
             "macau"=>"拱門掌櫃｜「瓷怕打碎，訊怕太舊。」",
             "manila"=>"藍門掌櫃｜「糖好聞，先看船還等不等。」",
             "hoian"=>"河埠掌櫃｜「沉香得乾，別拿舊紙當現價。」",
-            _=>"山灣掌櫃｜「貨秤不會說假話，紙會老。」"
+            _=>"岩瀨源｜「貨秤不會說假話，紙會老。」"
         };
         string subject=lookInHold&&chosen.Held>0?$"船上有 {chosen.Name} {chosen.Held} 件。":$"想找{chosen.Name}的買家？";
         tavernQuote.Text=q?.BidCents is int bid

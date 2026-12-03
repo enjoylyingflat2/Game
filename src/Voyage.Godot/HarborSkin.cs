@@ -21,6 +21,6 @@ internal sealed record HarborSkin(string Prefix,string Place,string Caption,stri
         ["macau"]=new("Macau","澳門","石階灣","res://Art/Ports/macau/harbor.webp","青花布埠","拱門酒館","石埠補給","porcelain",new(.20f,.66f),new(.49f,.62f),new(.70f,.73f)),
         ["manila"]=new("Manila","馬尼拉","河口港","res://Art/Ports/manila/harbor.webp","芒棚秤市","藍門酒館","吊架碼頭","sugar",new(.19f,.64f),new(.42f,.56f),new(.74f,.63f)),
         ["hoian"]=new("HoiAn","會安","河岸埠","res://Art/Ports/hoian/harbor.webp","沉香糖市","河埠茶肆","竹纜補給","agarwood",new(.224f,.57f),new(.462f,.46f),new(.700f,.51f)),
-        ["nagasaki"]=new("Nagasaki","長崎","山灣埠","res://Art/Ports/nagasaki/harbor.webp","銅米行","山灣茶屋","石階補給","copper",new(.214f,.57f),new(.424f,.49f),new(.709f,.55f))
+        ["nagasaki"]=new("Nagasaki","長崎","山灣埠","res://Art/Ports/nagasaki/harbor.webp","銅米行","山灣茶屋","石階補給","copper",new(.214f,.57f),new(.424f,.49f),new(.709f,.55f),"res://Art/Ports/nagasaki/tavern-host.webp")
     };
 }

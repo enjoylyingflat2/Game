@@ -559,12 +559,21 @@ func _inspect_extra_harbor(port: String, prefix: String, topic: String, topic_te
 	if not await _do(prefix+"Tavern"):
 		return false
 	var paper := _button("TavernSilk")
-	if not paper or not paper.is_visible_in_tree() or paper.text!=topic_text or bool(free.get_meta("indoor_tavern",false)):
+	var painted_room := port=="nagasaki"
+	if not paper or not paper.is_visible_in_tree() or paper.text!=topic_text or bool(free.get_meta("indoor_tavern",false))!=painted_room:
 		_fail("外港酒館的本地話題或場景不對：" + port)
 		return false
 	if not await _do("TavernSilk") or free.get_meta("tavern_good","")!=topic:
 		_fail("酒館按鈕沒有翻閱當地貨物的已知消息：" + port)
 		return false
+	if painted_room:
+		if not bool(free.get_meta("harbor_tavern_art_ready",false)) or free.get_meta("tavern_room_port","")!="nagasaki" or free.get_meta("north_chart_phase","")!="clue":
+			_fail("長崎茶屋應載入獨立室內和未得印記時的提示")
+			return false
+		if not await _shot("09a-長崎山灣茶屋") or not await _do("TavernBackToDock") or bool(free.get_meta("indoor_tavern",true)):
+			_fail("離開長崎茶屋應真實回到山灣碼頭")
+			return false
+		print("FREE_NAGASAKI_TEA_HOUSE_READY")
 	if not await _do(prefix+"Market"):
 		return false
 	var buy := _button("BuyOne")
