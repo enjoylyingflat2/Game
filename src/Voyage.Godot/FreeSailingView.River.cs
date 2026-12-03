@@ -8,7 +8,7 @@ public partial class FreeSailingView
     private VBoxContainer riverJournal=null!,riverRoom=null!;
     private Label riverNote=null!,riverLead=null!,riverNearQuote=null!,riverFarQuote=null!;
     private Container riverChoices=null!;
-    private Button riverNear=null!,riverFar=null!,riverMark=null!,riverDrop=null!;
+    private Button riverNear=null!,riverFar=null!,riverMark=null!,riverShop=null!,riverDrop=null!;
     private string riverHintPort="";
 
     void AddRiverJournal()
@@ -19,6 +19,12 @@ public partial class FreeSailingView
         riverMark=Act(action,"RiverMark","標在海圖",()=>{
             if(riverHintPort.Length>0)Select(riverHintPort);
         });
+        riverShop=Act(action,"RiverShop","看要裝的貨",()=>{
+            if(Game.Status.Port!="hoian"||Game.RiverLedger is not {Phase:"active"} book)return;
+            int need=FreeVoyage.RiverLot-book.Loaded-book.Sold;
+            if(need<=0)return;
+            good=book.Good;quantity.Value=need;Page("market");
+        });
         riverDrop=Act(action,"RiverDrop","放下約定",()=>RiverAction("drop"));
         riverJournal.Hide();
     }
@@ -26,6 +32,7 @@ public partial class FreeSailingView
     void AddRiverRoom()
     {
         riverRoom=Col(tavern);
+        tavern.MoveChild(riverRoom,2);
         Line(riverRoom,"一張真帳",19,Gold);
         riverLead=Line(riverRoom,"",15,Ivory);
         riverChoices=Col(riverRoom);
@@ -54,6 +61,7 @@ public partial class FreeSailingView
         if(book==null)return;
         riverChoices.Visible=phase=="pitch";
         riverDrop.Visible=phase=="active"&&here.Length>0;
+        riverShop.Visible=phase=="active"&&here=="hoian"&&book.Sold+book.Loaded<FreeVoyage.RiverLot;
         string target=phase=="hint"||phase=="active"&&book.Sold+book.Loaded<FreeVoyage.RiverLot?"hoian":
             phase=="active"?book.Port:"";
         riverHintPort=target;
@@ -68,7 +76,7 @@ public partial class FreeSailingView
         };
         riverLead.Text=phase switch
         {
-            "pitch"=>"阮氏蓮：「我想知道哪條路真的走得通。選一張，從這裡裝三件，到了另一港照市價賣。沒有交期，不另發銀。」",
+            "pitch"=>"阮氏蓮：「選一條，從這裡裝三件，到港照市價賣。無交期，也不另發銀。」",
             "active"=>"阮氏蓮：「我只收船走過的真帳。不到那個港也沒關係，貨仍是你的。」",
             "finished"=>"阮氏蓮：「我把你的數字寫進櫃上的帳。往後別人問路，我會說這一班是怎麼走的。」",
             _=>""

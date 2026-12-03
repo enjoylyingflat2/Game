@@ -13,6 +13,7 @@ public partial class FreeSailingView
     private Texture2D? deckFairArt,deckFogArt;
     private ShaderMaterial? deckWater;
     private double deckClock;
+    private int fogUntilDay=-1;
     private Label deckCompass=null!;
     private bool deckOpen;
     private string deckSeason="";
@@ -71,7 +72,10 @@ public partial class FreeSailingView
         deckSwitch.Disabled=Game.TideChoice!=null||surveyShowing;
         deckSwitch.Text=deckOpen?"海圖 [K]":"甲板 [K]";
         deckStage.Visible=deckOpen&&Game.AtSea;
-        bool fog=Game.TideChoice!=null&&deckFogArt!=null;
+        int day=Game.Status.Day;
+        if(!Game.AtSea)fogUntilDay=-1;
+        else if(Game.TideChoice!=null)fogUntilDay=day+1;
+        bool fog=Game.AtSea&&day<fogUntilDay&&deckFogArt!=null;
         if(deckStage.Visible)
         {
             deckSeason=Game.Status.Season;

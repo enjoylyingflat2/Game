@@ -6,6 +6,7 @@ public partial class FreeSailingView
 {
     private Control tideOverlay=null!;
     private Label tideTerms=null!,tideJournal=null!;
+    private TextureRect tideThumbnail=null!;
     private Button tidePrepare=null!,tideDirect=null!,tideShelter=null!,tideLens=null!;
     private bool showingTide;
 
@@ -35,7 +36,7 @@ public partial class FreeSailingView
         center.AddChild(card);
         var content=Col(card);
         const string art="res://Art/Ui/fog-watch-b.webp";
-        var picture=new TextureRect{Name="FogTideWatercolor",CustomMinimumSize=new Vector2(482,181),
+        var picture=tideThumbnail=new TextureRect{Name="FogTideWatercolor",CustomMinimumSize=new Vector2(482,181),
             ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode=TextureRect.StretchModeEnum.KeepAspectCovered,MouseFilter=MouseFilterEnum.Ignore};
         if(ResourceLoader.Exists(art))picture.Texture=GD.Load<Texture2D>(art);
@@ -84,6 +85,7 @@ public partial class FreeSailingView
         tideTerms.Text=$"原定{scene.CourseName}還有 {scene.DirectDays} 日，照航要清掉一件{scene.WetGoodName}。\n"+
             $"先靠{scene.ShelterName} {scene.ShelterDays} 日，保住全艙；再續原路另需約 {scene.OnwardDays} 日。"+due;
         tideLens.Visible=deckFogArt!=null&&deckFairArt!=null;
+        tideThumbnail.Visible=tideThumbnail.Texture!=null&&(!deckOpen||!tideLens.Visible);
         tideLens.Text=deckOpen?"看海圖 [K]":"看海霧 [K]";
         tideDirect.Text="照航・捨 1 件 [1]";
         tideShelter.Text=$"先靠{scene.ShelterName}・留貨 [2]";

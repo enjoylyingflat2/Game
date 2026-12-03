@@ -849,6 +849,72 @@ func _test_deck_lens() -> bool:
 	print("FREE_DECK_LENS_ACTUAL_INPUT_OK")
 	return await _do("ReturnTitle")
 
+func _desk_button(id: String) -> bool:
+	var button := _button(id)
+	var scroll := free.find_child("ShipDeskScroll",true,false) as ScrollContainer
+	if not button or not scroll or not button.is_visible_in_tree():
+		_fail("船務欄缺可用操作：" + id)
+		return false
+	scroll.ensure_control_visible(button)
+	await _settle()
+	return await _click(button)
+
+func _try_fog_deck() -> bool:
+	if not await _click(current_scene.get_node_or_null("%Orders/Action0") as Button):
+		return false
+	free=current_scene.get_node_or_null("FreeView") as Control
+	if not free or not await _do("YuegangTavern") or not await _desk_button("CourierAskRoute") or not await _desk_button("CourierAccept"):
+		return false
+	if not await _leave_landing() or not await _do("Port_tayouan") or not await _sail_extra_harbor("tayouan"):
+		return false
+	if not await _do("TayouanTavern") or not await _desk_button("CourierDeliver") or not await _desk_button("RecruitLin"):
+		return false
+	if not await _do("MarketTab") or not await _choose("GoodSelector",3):
+		return false
+	if not await _do("QtyMin") or not await _do("QtyPlus") or not await _do("BuyOne"):
+		return false
+	if not await _do("JournalTab") or not await _desk_button("PrepareTideWatch"):
+		return false
+	if not await _leave_landing() or not await _do("Port_nagasaki") or not await _do("SailButton"):
+		return false
+	var cutoff := Time.get_ticks_msec()+23000
+	while free.get_meta("port","")=="" and free.get_meta("tide_phase","")!="pending" and Time.get_ticks_msec()<cutoff:
+		await process_frame
+		if bool(free.get_meta("paused",false)) and free.get_meta("event_kind","")=="encounter":
+			if not await _do("PauseButton"):
+				return false
+	if free.get_meta("tide_phase","")!="pending" or not bool(free.get_meta("tide_art_ready",false)):
+		_fail("有帶貨、有準備，北上途中應等候霧潮選擇")
+		return false
+	var now := int(free.get_meta("day",-1))
+	var money := int(free.get_meta("cash_cents",-1))
+	var food := int(free.get_meta("supplies",-1))
+	var goods := int(free.get_meta("cargo",-1))
+	var pos := _location()
+	if not await _do("TideDeckView") or not bool(free.get_meta("deck_fog_visible",false)):
+		_fail("霧真正出現時，切到甲板得渲染海霧而非晴天")
+		return false
+	var fog := free.find_child("DeckPainting",true,false) as TextureRect
+	if not fog or not fog.texture or fog.texture.resource_path!="res://Art/Ui/sailing-deck-fog-b.webp":
+		_fail("甲板沒顯示同一艘船的水彩霧景")
+		return false
+	var card := free.find_child("FogTideWatercolor",true,false) as TextureRect
+	if not card or card.is_visible_in_tree():
+		_fail("已換全幅畫時不應又在選單放相似縮圖")
+		return false
+	if free.get_meta("tide_phase","")!="pending" or _location()!=pos or int(free.get_meta("day",-1))!=now or int(free.get_meta("supplies",-1))!=food or int(free.get_meta("cash_cents",-1))!=money:
+		_fail("看霧只可改畫面，不可偷做選擇、移船、扣糧")
+		return false
+	if not await _shot("13-水彩海霧與實際選擇"):
+		return false
+	_key(KEY_1)
+	await _settle()
+	if free.get_meta("tide_phase","")!="direct" or free.get_meta("destination","")!="nagasaki" or int(free.get_meta("cargo",-1))!=goods-1 or int(free.get_meta("day",-1))!=now or not bool(free.get_meta("deck_fog_visible",false)):
+		_fail("照航需實損一件貨，不可立刻放晴、改航或加日")
+		return false
+	print("FREE_EARLY_LIN_AND_FOG_DECK_OK")
+	return await _do("ReturnTitle")
+
 func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--screenshots="):
@@ -1086,6 +1152,8 @@ func _run() -> void:
 	if not await _test_origin_and_archive():
 		return
 	if not await _test_deck_lens():
+		return
+	if not await _try_fog_deck():
 		return
 	print("FREE_WALKTHROUGH_OK")
 	quit(0)
