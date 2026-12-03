@@ -26,7 +26,7 @@ public sealed record FreeBuyerOffer(string Good,string GoodName,int Units,long T
     string State,bool CanDeliver,long? LocalMarketCents,string BuyerId,string Dispatch);
 
 /// <summary>The player and the autonomous ships use the same economy, route network and day clock.</summary>
-public sealed class FreeVoyage
+public sealed partial class FreeVoyage
 {
     public const int DefaultSeed=1628;
     const string Player="player";
@@ -420,7 +420,10 @@ public sealed class FreeVoyage
     private void AdvanceWorld()
     {
         var prior=world.LiveOffers();
+        int firstReceipt=world.Ledger.Count;
+        bool watchedYuegang=world.State.Ships[Player].Port=="yuegang";
         fleet.Act(world);
+        if(watchedYuegang)WatchYuegangDepartures(firstReceipt);
         if(!world.Apply(new(Player,"tick")).Ok)throw new InvalidOperationException("時間沒有前進。");
         if(world.Day<=8)return;
         foreach(var (id,pilot) in buyers)

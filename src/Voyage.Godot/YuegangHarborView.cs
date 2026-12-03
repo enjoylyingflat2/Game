@@ -8,6 +8,16 @@ namespace Voyage.Presentation;
 public partial class YuegangHarborView : Control
 {
     public Action Market=null!,Tavern=null!,Supplies=null!,Chart=null!;
+    public Action BackToDock=()=>{};
+    public string PortId {get;private set;}="yuegang";
+    public bool TavernRoomLoaded=>roomArt.Texture!=null;
+    public bool KeeperLoaded=>keeper.Texture!=null;
+    public static bool Supports(string id)=>id is "yuegang" or "tayouan";
+    TextureRect exterior=null!,roomArt=null!,keeper=null!;
+    Label title=null!,pending=null!;
+    Button exitRoom=null!;
+    bool inRoom;
+    string loadedPort="";
     public bool ArtLoaded {get;private set;}
     const string ArtPath="res://Art/Yuegang/harbor-b.webp";
     static readonly Color Ink=new("#233e35"), Paper=new("#f7e9cb"), Gold=new("#f5c77d");
@@ -22,27 +32,23 @@ public partial class YuegangHarborView : Control
         ClipContents=true;
         var baseColor=new ColorRect{Color=Ink,MouseFilter=MouseFilterEnum.Ignore};
         AddChild(baseColor);baseColor.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        Texture2D? painting=ResourceLoader.Exists(ArtPath)?GD.Load<Texture2D>(ArtPath):null;
-        ArtLoaded=painting!=null;
-        if(painting!=null)sourceSize=painting.GetSize();
-        var art=new TextureRect{Texture=painting,ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode=TextureRect.StretchModeEnum.KeepAspectCovered,MouseFilter=MouseFilterEnum.Ignore};
-        AddChild(art);art.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        // A neutral blank mounting board for unshipped development checkouts; not substitute artwork.
-        if(!ArtLoaded)
-        {
-            var pending=Text("月港水彩底圖尚未裝入",19,Paper);
-            pending.HorizontalAlignment=HorizontalAlignment.Center;
-            Anchored(pending,.13f,.3f,.87f,.3f,0,0,0,36);
-        }
+        exterior=Backdrop(TextureRect.StretchModeEnum.KeepAspectCovered);
+        roomArt=Backdrop(TextureRect.StretchModeEnum.KeepAspectCovered);roomArt.Hide();
+        keeper=new TextureRect{ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode=TextureRect.StretchModeEnum.KeepAspectCentered,MouseFilter=MouseFilterEnum.Ignore};
+        Anchored(keeper,.62f,.38f,.94f,.94f,0,0,0,0);keeper.Hide();
+        pending=Text("",19,Paper);pending.HorizontalAlignment=HorizontalAlignment.Center;
+        Anchored(pending,.13f,.3f,.87f,.3f,0,0,0,36);
 
         var top=Band("#233e35",.91f);
         Anchored(top,0,0,1,0,12,12,-12,0);
         var bar=new HBoxContainer();bar.AddThemeConstantOverride("separation",10);top.AddChild(bar);
-        var title=Text("月港　／　漲潮埠",22,Paper);
+        title=Text("月港　／　漲潮埠",22,Paper);
         title.SizeFlagsHorizontal=SizeFlags.ExpandFill;bar.AddChild(title);
         var back=Door("YuegangBackChart","回海圖 [Esc]",Chart,true);
         bar.AddChild(back);
+        exitRoom=Door("TavernBackToDock","回碼頭",()=>{ToggleRoom(false);BackToDock();},true);
+        bar.AddChild(exitRoom);exitRoom.Hide();
 
         DoorAt("YuegangMarket","交易所",Market,.12f,.70f);
         DoorAt("YuegangTavern","望潮酒館",Tavern,.36f,.56f);
@@ -52,14 +58,61 @@ public partial class YuegangHarborView : Control
         Anchored(badgeBand,0,1,0,1,12,-48,218,-12);
         landingBadge=Text("已泊月港",15,Gold);badgeBand.AddChild(landingBadge);
         Resized+=PlaceDoors;
-        PlaceDoors();
+        ConfigurePort("yuegang");
     }
 
-    public void Present(bool confirmedArrival)
+    TextureRect Backdrop(TextureRect.StretchModeEnum stretch)
     {
+        var texture=new TextureRect{ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode=stretch,MouseFilter=MouseFilterEnum.Ignore};
+        AddChild(texture);texture.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);return texture;
+    }
+    static Texture2D? LoadArt(string path)=>ResourceLoader.Exists(path)?GD.Load<Texture2D>(path):null;
+    void ConfigurePort(string port)
+    {
+        if(loadedPort==port)return;
+        PortId=loadedPort=port;
+        bool second=port=="tayouan";
+        exterior.Texture=LoadArt(second?"res://Art/Ports/tayouan/harbor.webp":ArtPath);
+        ArtLoaded=exterior.Texture!=null;sourceSize=exterior.Texture?.GetSize()??new Vector2(1280,960);
+        exterior.StretchMode=TextureRect.StretchModeEnum.KeepAspectCovered;
+        string prefix=second?"Tayouan":"Yuegang";
+        var points=second?new Vector2[]{new(.15f,.62f),new(.535f,.55f),new(.74f,.65f)}:
+            new Vector2[]{new(.12f,.70f),new(.36f,.56f),new(.85f,.79f)};
+        string[] suffixes=["Market","Tavern","Supplies"];
+        for(int i=0;i<doors.Count;i++)
+        {
+            var door=doors[i].Control;door.Name=prefix+suffixes[i];doors[i]=(door,points[i]);
+        }
+        doors[1].Control.Text=second?"港邊酒館":"望潮酒館";
+        ToggleRoom(false);PlaceDoors();
+    }
+
+    public void ToggleRoom(bool show)
+    {
+        inRoom=show&&PortId=="yuegang";
+        if(inRoom)
+        {
+            roomArt.Texture??=LoadArt("res://Art/Yuegang/tavern.webp");
+            keeper.Texture??=LoadArt("res://Art/Yuegang/tavern-keeper.png");
+        }
+        roomArt.Visible=inRoom;keeper.Visible=inRoom&&KeeperLoaded;exterior.Visible=!inRoom;
+        exitRoom.Visible=inRoom;badgeBand.Visible=!inRoom;
+        foreach(var door in doors)door.Control.Visible=!inRoom;
+        pending.Visible=inRoom?!TavernRoomLoaded:!ArtLoaded;
+        pending.Text=inRoom?"酒館底圖尚未裝入":PortId=="tayouan"?"大員水彩底圖尚未裝入":"月港水彩底圖尚未裝入";
+        title.Text=inRoom?"月港　／　望潮酒館":PortId=="tayouan"?"大員　／　港邊":"月港　／　漲潮埠";
+    }
+
+    public void Present(bool confirmedArrival)=>Present("yuegang",confirmedArrival);
+    public void Present(string port,bool confirmedArrival)
+    {
+        if(!Supports(port))return;
+        ConfigurePort(port);
         Show();
         arrival?.Kill();
-        landingBadge.Text=confirmedArrival?"纜繩繫妥　／　月港":"已泊月港";
+        string name=PortId=="tayouan"?"大員":"月港";
+        landingBadge.Text=confirmedArrival?$"纜繩繫妥　／　{name}":$"已泊{name}";
         badgeBand.Modulate=Colors.White;
         if(!confirmedArrival)return;
         // A single warm acknowledgement during berthing, not a second continuously rendered layer.
