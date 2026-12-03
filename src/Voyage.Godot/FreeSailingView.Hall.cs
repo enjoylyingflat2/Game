@@ -37,9 +37,9 @@ public partial class FreeSailingView
         SetMeta("local_hall_cost",current.NextCostCents);
         SetMeta("local_hall_quota",current.WindowQuota);
         hallFact.Text=$"{current.PortName}商館　{current.Level} 級\n"+
-            $"{current.GoodName}一窗上限 {current.WindowQuota} 件"+
-            (current.Level<3?$" → {current.NextWindowQuota} 件":"")+
-            "。庫存、錢與艙位仍會限制。";
+            $"{current.GoodName}額度 {current.WindowQuota}"+
+            (current.Level<3?$" → {current.NextWindowQuota}":"")+
+            " 件／窗\n另受庫存、銀與艙位限制。";
         hallUpgrade.Disabled=!current.CanBuild;
         hallUpgrade.Text=current.Level>=3?"已是最高三級":current.CanBuild?
             $"升 {current.Level+1} 級 · 支付 {Money(current.NextCostCents)} 銀":

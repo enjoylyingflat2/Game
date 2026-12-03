@@ -200,8 +200,7 @@ func _check_chart_interactions() -> bool:
 	if int(free.get_meta("day",-1))!=day or int(free.get_meta("cash_cents",-1))!=cash or free.get_meta("destination","")!=destination:
 		_fail("看船與切換抽屜不得耗時、扣銀或改航向")
 		return false
-	var atlas := free.find_child("SeaAtlas",true,false) as Control
-	if not atlas or int(atlas.get_meta("watercolor_landmarks",0))!=6:
+	if int(atlas.get_meta("watercolor_landmarks",0))!=6:
 		_fail("海圖要讀到各自不同的六個 B 水彩港圖章")
 		return false
 	if not await _shot("00e-六港水彩圖章"):
