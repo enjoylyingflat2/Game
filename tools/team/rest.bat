@@ -1,0 +1,4 @@
+@echo off
+chcp 65001 >nul
+title team rest
+C:\ProgramData\miniconda3\python.exe -X utf8 D:\Game\tools\team\team.py rest

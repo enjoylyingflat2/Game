@@ -4,3 +4,5 @@ obj/
 artifacts/
 user_saves/
 *.safetensors
+logs_team/
+__pycache__/
