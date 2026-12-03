@@ -61,6 +61,13 @@ public partial class FreeSailingView : Control
         var quay=Row(harbor);supply=Act(quay,"SupplyFive","補給五日",()=>Command(()=>Game.Refill(5)));wait=Act(quay,"WaitDay","等一天",WaitDay);
         log=Line(harbor,"",15,Muted);
         market=Col(rail);Line(market,"本港現貨  ／  按件交易",19,Gold);goods=new OptionButton{Name="GoodSelector"};market.AddChild(goods);
+        var catalog=Game.Manifest();
+        marketIds=catalog.Select(x=>x.Id).ToArray();
+        for(int i=0;i<catalog.Length;i++)
+        {
+            goods.AddItem(catalog[i].Name);
+            if(catalog[i].Id==good)goods.Select(i);
+        }
         goods.ItemSelected+=i=>{good=marketIds[(int)i];Refresh();};prices=Line(market,"",16,Ivory);
         var q=Row(market);Line(q,"件數",15,Muted,false);
         qtyMinus=Act(q,"QtyMinus","−",()=>quantity.Value--);
@@ -75,6 +82,7 @@ public partial class FreeSailingView : Control
         receipts=Line(market,"",14,Muted);
         reports=Col(rail);Line(reports,"已送達的行情",20,Gold);
         reportGoods=new OptionButton{Name="ReportGoodSelector"};reports.AddChild(reportGoods);
+        foreach(var opt in catalog)reportGoods.AddItem(opt.Name);
         reportGoods.ItemSelected+=i=>{reportGood=manifest[(int)i].Id;Refresh();};
         intel=Line(reports,"",15,Ivory);intel.Name="ReportCards";
         notice=Line(body,"",17,Gold);notice.Text="月港開市。先在交易所挑貨，再點海圖上的港名定航。";
@@ -127,13 +135,7 @@ public partial class FreeSailingView : Control
             string.Join("　",Game.Visits.TakeLast(5).Select(v=>$"{v.Name}・{v.Day}日"))+
             (next==null?"\n六港皆到過，換一批貨再試一趟，也可以繼續自由航行。":$"\n可選目標：到尚未靠過的{next.Name}看看。")+
             "\n\n海圖上選港可改航。遇船或抵港會自動停下。";
-        var rows=Game.Market();var ids=rows.Select(x=>x.Id).ToArray();
-        if(!ids.SequenceEqual(marketIds)&&!goods.GetPopup().Visible)
-        {
-            goods.Clear();marketIds=ids;
-            for(int i=0;i<rows.Length;i++){goods.AddItem(rows[i].Name);if(rows[i].Id==good)goods.Select(i);}
-        }
-        var item=rows.FirstOrDefault(x=>x.Id==good);
+        var item=Game.Market().FirstOrDefault(x=>x.Id==good);
         int n=(int)quantity.Value;var preview=Game.TradePreview(good,n);
         goods.Disabled=!dock;quantity.Editable=dock;
         qtyMin.Disabled=qtyMinus.Disabled=!dock||n<=1;
@@ -148,12 +150,12 @@ public partial class FreeSailingView : Control
         var choices=Game.Manifest();
         if(!choices.SequenceEqual(manifest)&&!reportGoods.GetPopup().Visible)
         {
-            reportGoods.Clear();manifest=choices;
-            for(int i=0;i<choices.Length;i++)
-            {
-                var opt=choices[i];reportGoods.AddItem($"{opt.Name}　船上 {opt.Held}");
-                if(opt.Id==reportGood)reportGoods.Select(i);
-            }
+            // Do not rebuild PopupMenus during selection/close. The catalog is fixed for this
+            // session; only the descriptions and the visible order of identical slots change.
+            manifest=choices;
+            for(int i=0;i<choices.Length;i++)reportGoods.SetItemText(i,$"{choices[i].Name}　船上 {choices[i].Held}");
+            int selected=Array.FindIndex(manifest,c=>c.Id==reportGood);
+            if(selected>=0)reportGoods.Select(selected);
         }
         var comparison=Game.CompareReports(reportGood,port);
         var focus=comparison.FirstOrDefault(x=>x.Focused);
