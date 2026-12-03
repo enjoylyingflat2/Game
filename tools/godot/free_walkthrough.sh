@@ -21,5 +21,5 @@ trap 'rm -f "$log"' EXIT
 timeout 115s "$godot" "${args[@]}" | tee "$log"
 grep -Fxq 'FREE_WALKTHROUGH_OK' "$log"
 if [[ -n "${screenshot_dir:-}" ]]; then
-  for screenshot in 01-月港 02-航行 03-大員 04-船傳商情; do test -s "$screenshot_dir/$screenshot.png"; done
+  for screenshot in 01-月港 02-航行 02b-海上換貨 03-大員 04-船傳商情; do test -s "$screenshot_dir/$screenshot.png"; done
 fi

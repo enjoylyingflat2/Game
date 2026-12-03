@@ -70,6 +70,30 @@ func _keyboard_accept(id: String) -> bool:
 	_fail("Tab 到不了：" + id)
 	return false
 
+func _choose(id: String, index: int) -> bool:
+	var selector := _button(id) as OptionButton
+	if not selector or selector.disabled or index>=selector.item_count:
+		_fail("選單不可操作：" + id)
+		return false
+	if not await _click(selector):
+		return false
+	var menu := selector.get_popup()
+	if not menu.visible:
+		_fail("選單未彈出：" + id)
+		return false
+	for n in selector.item_count+1:
+		if menu.get_focused_item()==index:
+			_key(KEY_ENTER)
+			await _settle()
+			if selector.selected!=index:
+				_fail("選項沒有套用：" + id)
+				return false
+			return true
+		_key(KEY_DOWN)
+		await process_frame
+	_fail("方向鍵無法選擇貨物：" + id)
+	return false
+
 func _shot(name: String) -> bool:
 	if folder.is_empty():
 		return true
@@ -113,11 +137,34 @@ func _run() -> void:
 	if start_day<0 or start_point==Vector2.ZERO or int(free.get_meta("moving_ships",0))<1:
 		_fail("缺少可信的船位、時間或正在航行的對手")
 		return
-	if not await _do("MarketTab") or not await _do("BuyOne"):
+	if not await _do("MarketTab") or not await _do("BuyMax"):
 		return
-	if int(free.get_meta("cargo",-1))!=1 or int(free.get_meta("cash_cents",-1))>=start_cash:
-		_fail("買貨沒有同時加貨和扣現金")
+	if int(free.get_meta("trade_qty",-1))!=int(free.get_meta("buy_max",0)) or int(free.get_meta("cash_cents",-1))!=start_cash:
+		_fail("買上限應只填件數，不應當場扣款")
 		return
+	if not await _do("QtyMin") or not await _do("QtyPlus") or not await _do("QtyPlus"):
+		return
+	var silk_buy := int(free.get_meta("buy_preview_cents",-1))
+	if int(free.get_meta("trade_qty",-1))!=3 or silk_buy<=0:
+		_fail("三件貨應顯示整單預估")
+		return
+	if not await _do("BuyOne"):
+		return
+	if int(free.get_meta("cargo",-1))!=3 or int(free.get_meta("cash_cents",-1))!=start_cash-silk_buy:
+		_fail("一次買三件的成交不符預估")
+		return
+	if not await _choose("GoodSelector",1) or not await _do("QtyMin"):
+		return
+	var other_buy := int(free.get_meta("buy_preview_cents",-1))
+	if other_buy<=0:
+		_fail("第二種貨沒有一件報價")
+		return
+	_key(KEY_B)
+	await _settle()
+	if int(free.get_meta("cargo",-1))!=4 or int(free.get_meta("cash_cents",-1))!=start_cash-silk_buy-other_buy:
+		_fail("鍵盤 B 未買入第二種貨")
+		return
+	print("FREE_BATCH_BUY 3+1 cents=",silk_buy,"+",other_buy)
 	if not await _shot("01-月港"):
 		return
 	if not await _do("Port_manila") or not await _do("SailButton"):
@@ -140,6 +187,41 @@ func _run() -> void:
 		_fail("預選大員應先比較，不該直接切掉目前航線")
 		return
 	if not await _shot("02-航行"):
+		return
+	if not await _do("ReportsTab"):
+		return
+	if free.get_meta("report_focus","")!="manila" or int(free.get_meta("report_focus_eta",-1))<=0:
+		_fail("目前航向馬尼拉，即使沒有新報價也應保留列")
+		return
+	var report_choice := _button("ReportGoodSelector") as OptionButton
+	if not report_choice or report_choice.disabled or not report_choice.get_item_text(0).contains("船上 3") or not report_choice.get_item_text(1).contains("船上 1"):
+		_fail("海上商情沒有可選的混裝貨物")
+		return
+	if not await _choose("ReportGoodSelector",1):
+		return
+	if free.get_meta("report_good","")!="porcelain" or free.get_meta("report_focus","")!="manila":
+		_fail("海上選瓷器後仍應保留馬尼拉")
+		return
+	var report := free.find_child("ReportCards",true,false) as Label
+	if not report or not report.text.contains("馬尼拉"):
+		_fail("主要航向沒有出現在玩家可見的報價列")
+		return
+	if bool(free.get_meta("report_focus_known",false)):
+		if not report.text.contains("1628/") or int(free.get_meta("report_focus_age_at_arrival",-1))<int(free.get_meta("report_focus_eta",0)):
+			_fail("已知報價缺日期或到港報齡")
+			return
+	elif not report.text.contains("未知：尚無"):
+		_fail("沒有送達報價時必須明說未知")
+		return
+	if not await _choose("ReportGoodSelector",0):
+		return
+	if free.get_meta("report_good","")!="silk":
+		_fail("海上不能切回生絲")
+		return
+	print("FREE_MIXED_INTEL silk+porcelain focus=",free.get_meta("report_focus",""))
+	if not await _shot("02b-海上換貨"):
+		return
+	if not await _do("HarborTab"):
 		return
 	if not await _do("SailButton"):
 		return
@@ -176,12 +258,29 @@ func _run() -> void:
 		return
 	if not await _do("MarketTab"):
 		return
+	if not await _choose("GoodSelector",0):
+		return
 	var pre_sale := int(free.get_meta("cash_cents",-1))
+	if not await _do("SellMax"):
+		return
+	var sell_preview := int(free.get_meta("sell_preview_cents",-1))
+	if int(free.get_meta("trade_qty",-1))!=3 or int(free.get_meta("cash_cents",-1))!=pre_sale or sell_preview<=0:
+		_fail("全賣量只應填好三件、等確認並預覽總額")
+		return
 	if not await _keyboard_accept("SellOne"):
 		return
-	if int(free.get_meta("cargo",-1))!=0 or int(free.get_meta("cash_cents",-1))<=pre_sale:
-		_fail("鍵盤賣貨沒有同時減貨和收錢")
+	if int(free.get_meta("cargo",-1))!=1 or int(free.get_meta("cash_cents",-1))!=pre_sale+sell_preview:
+		_fail("鍵盤一次賣三件未對上總價")
 		return
+	if not await _choose("GoodSelector",1) or not await _do("SellMax"):
+		return
+	var last_sale := int(free.get_meta("sell_preview_cents",-1))
+	_key(KEY_S)
+	await _settle()
+	if last_sale<=0 or int(free.get_meta("cargo",-1))!=0 or int(free.get_meta("cash_cents",-1))!=pre_sale+sell_preview+last_sale:
+		_fail("鍵盤 S 沒有賣出最後一件")
+		return
+	print("FREE_BATCH_SELL 3+1 cents=",sell_preview,"+",last_sale)
 	if not await _do("ReportsTab"):
 		return
 	if int(free.get_meta("report_count",0))<=0:

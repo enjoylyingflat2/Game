@@ -94,6 +94,91 @@ public class FreeVoyageTests
     }
 
     [Fact]
+    public void AQuantityQuoteUsesTheSameExactCentsAndLimitsAsOneBatchCommand()
+    {
+        var v=Launch();
+        var initial=v.Status;
+        var before=v.RulesForTest.Hash();
+        var preview=v.TradePreview("silk",3);
+        Assert.Equal(3,preview.Quantity);
+        Assert.True(preview.MaxBuy>=3);
+        Assert.Equal(0,preview.MaxSell);
+        Assert.NotNull(preview.BuyCents);Assert.Null(preview.SellCents);
+        Assert.Equal(before,v.RulesForTest.Hash()); // Looking cannot set stock, quota, or cash.
+        var impossible=v.TradePreview("silk",preview.MaxBuy+1);
+        Assert.Null(impossible.BuyCents);
+        Assert.NotEmpty(impossible.BuyBlock);
+        Assert.False(v.Buy("silk",preview.MaxBuy+1).Ok);
+        Assert.Equal(before,v.RulesForTest.Hash());
+
+        var buy=v.Buy("silk",3);
+        Assert.True(buy.Ok);
+        Assert.Equal(preview.BuyCents!.Value,buy.Cents);
+        Assert.Equal(initial.Cash-buy.Cents,v.Status.Cash);
+        Assert.Equal(3,v.Status.Cargo);
+        Assert.Equal(3,Assert.Single(v.RulesForTest.Ledger.Where(e=>e.Actor=="player"&&e.Kind=="buy")).Units);
+        var postBuy=v.TradePreview("silk",3);
+        Assert.Equal(3,postBuy.MaxSell);
+        Assert.Equal(preview.MaxBuy-3,postBuy.MaxBuy);
+
+        SailTo(v,"tayouan");
+        var salePreview=v.TradePreview("silk",3);
+        var noMore=v.TradePreview("silk",4);
+        Assert.Null(noMore.SellCents);
+        Assert.Equal(3,noMore.MaxSell);
+        long beforeSale=v.Status.Cash;
+        var sale=v.Sell("silk",3);
+        Assert.True(sale.Ok);
+        Assert.Equal(salePreview.SellCents!.Value,sale.Cents);
+        Assert.Equal(beforeSale+sale.Cents,v.Status.Cash);
+        Assert.Equal(0,v.Status.Cargo);
+        Assert.Equal(3,Assert.Single(v.RulesForTest.Ledger.Where(e=>e.Actor=="player"&&e.Kind=="sell")).Units);
+    }
+
+    [Fact]
+    public void MaximumBuyHonorsCashCapacityAndActualLastPiecePrices()
+    {
+        var v=Launch();
+        var two=v.TradePreview("silk",2).BuyCents!.Value;
+        var three=v.TradePreview("silk",3).BuyCents!.Value;
+        var player=v.RulesForTest.State.Ships["player"];
+        player.Cash=three-1; // Cannot pay the third, even with available quota and room.
+        var cashLimit=v.TradePreview("silk",2);
+        Assert.Equal(2,cashLimit.MaxBuy);
+        Assert.Equal(two,cashLimit.BuyCents!.Value);
+        Assert.Contains("現金不足",v.TradePreview("silk",3).BuyBlock);
+        player.Capacity=1;
+        Assert.Equal(1,v.TradePreview("silk",1).MaxBuy);
+        player.Capacity=36;
+        v.RulesForTest.State.Markets[player.Port].Stock["silk"]=1;
+        Assert.Equal(1,v.TradePreview("silk",1).MaxBuy);
+        Assert.Contains("存貨不足",v.TradePreview("silk",2).BuyBlock);
+    }
+
+    [Fact]
+    public void MixedHoldReportsRemainUsableUnderwayAndUnknownDestinationIsPinned()
+    {
+        var v=Launch();
+        Assert.True(v.Buy("silk",3).Ok);
+        Assert.True(v.Buy("porcelain",1).Ok);
+        var missing=v.Ports.First(p=>p.Id!=v.Status.Port&&!v.RulesForTest.Observe("player").Known.ContainsKey(p.Id));
+        Assert.True(v.SetCourse(missing.Id).Ok);
+        Assert.Empty(v.Market()); // Still no remote real-time market.
+        Assert.Equal(0,v.TradePreview("silk",3).MaxSell);
+        Assert.Equal(new[]{("silk",3),("porcelain",1)},v.Manifest().Take(2).Select(g=>(g.Id,g.Held)).ToArray());
+        foreach(string good in new[]{"silk","porcelain"})
+        {
+            var rows=v.CompareReports(good,"macau");
+            var focus=rows[0];
+            Assert.True(focus.Focused);
+            Assert.Equal(missing.Id,focus.Port);
+            Assert.Equal(v.Status.Remaining,focus.DaysToPort);
+            Assert.Null(focus.BidCents);Assert.Null(focus.Date);Assert.Null(focus.AgeAtArrival);Assert.Null(focus.Source);
+            Assert.InRange(rows.Length,1,3);
+        }
+    }
+
+    [Fact]
     public void ActualOppositeDirectionCrossingsRaiseSeaEvents()
     {
         var v=Launch();
@@ -115,5 +200,17 @@ public class FreeVoyageTests
         }
         Assert.Contains(v.RulesForTest.Meetings,m=>eventDays.Contains(m.Day)&&m.First=="player"&&m.Second=="coast1");
         Assert.Contains(v.Reports(),q=>q.Port=="tayouan"&&q.Day>=8&&q.Source.Length>0);
+        foreach(string good in new[]{"silk","porcelain"})
+        {
+            var q=v.Reports().Single(q=>q.Port=="tayouan"&&q.Good==good);
+            var focus=v.CompareReports(good,"manila")[0];
+            Assert.True(focus.Focused);
+            Assert.Equal(q.Port,focus.Port);
+            Assert.Equal(q.BidCents,focus.BidCents);
+            Assert.Equal(q.Source,focus.Source);
+            Assert.Equal(v.Status.Day-q.Day,focus.AgeNow);
+            Assert.Equal(v.Status.Day-q.Day+v.Status.Remaining,focus.AgeAtArrival);
+            Assert.Equal($"1628/01/{q.Day+1:00}",focus.Date);
+        }
     }
 }
