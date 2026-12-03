@@ -208,6 +208,32 @@ func _check_chart_interactions() -> bool:
 	print("FREE_CHART_INTERACTIONS_OK")
 	return true
 
+func _test_hall() -> bool:
+	if not await _do("MarketTab") or not await _choose("GoodSelector",0):
+		return false
+	var cash := int(free.get_meta("cash_cents",-1))
+	var day := int(free.get_meta("day",-1))
+	var max_before := int(free.get_meta("buy_max",0))
+	if not await _keyboard_accept("LocalHallToggle"):
+		return false
+	if int(free.get_meta("local_hall_level",-1))!=0 or int(free.get_meta("cash_cents",0))!=cash or int(free.get_meta("local_hall_cost",0))!=1400:
+		_fail("預覽應是真正的零級商館價，不能扣款")
+		return false
+	if not await _keyboard_accept("LocalHallUpgrade"):
+		return false
+	if int(free.get_meta("local_hall_level",0))!=1 or int(free.get_meta("cash_cents",0))!=cash-1400 or int(free.get_meta("day",-1))!=day:
+		_fail("商館應正好扣 14 銀且不改日期")
+		return false
+	if int(free.get_meta("buy_max",0))<=max_before:
+		_fail("升級應帶來同港畫面可見的實際買入額")
+		return false
+	if not await _shot("08-水彩交易商館"):
+		return false
+	if not await _do("HarborTab"):
+		return false
+	print("FREE_HALL_REAL_INPUT_OK")
+	return await _shot("09-自家商館在海圖")
+
 func _sample_ambient(previous: int) -> int:
 	var count := int(free.get_meta("ambient_crossings",0))
 	if count>previous and not bool(free.get_meta("last_crossing_decision",true)) and not bool(free.get_meta("paused",true)) and free.get_meta("port","") == "":
@@ -739,6 +765,8 @@ func _run() -> void:
 		return
 	print("YUEGANG_ARRIVAL_OK")
 	if not await _test_course_refill():
+		return
+	if not await _test_hall():
 		return
 	if not await _do("ReturnTitle") or current_scene.get_meta("stage_id","")!="title":
 		_fail("完成兩張船單後應仍可回標題")
