@@ -79,8 +79,8 @@ public partial class FreeSailingView
         var due=scene.DueDate!=null?$"\n船單：{scene.DueDate} 截止（還有 {scene.DueDays} 日）。":"";
         tideTerms.Text=$"原定{scene.CourseName}還有 {scene.DirectDays} 日，照航要清掉一件{scene.WetGoodName}。\n"+
             $"先靠{scene.ShelterName} {scene.ShelterDays} 日，保住全艙；再續原路另需約 {scene.OnwardDays} 日。"+due;
-        tideDirect.Text="照航・捨 1 件";
-        tideShelter.Text=$"先靠{scene.ShelterName}・留貨";
+        tideDirect.Text="照航・捨 1 件 [1]";
+        tideShelter.Text=$"先靠{scene.ShelterName}・留貨 [2]";
         tideOverlay.Show();
     }
 

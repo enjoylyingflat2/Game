@@ -685,7 +685,13 @@ public partial class FreeSailingView : Control
     public override void _Input(InputEvent e)
     {
         if(e is not InputEventKey {Pressed:true,Echo:false} k)return;
-        if(Game.TideChoice!=null){GetViewport().SetInputAsHandled();return;}
+        if(Game.TideChoice!=null)
+        {
+            // Resolving a paused event always requires an explicit choice, not pressing Space again.
+            if(k.Keycode==Key.Key1)ResolveTide("direct");
+            else if(k.Keycode==Key.Key2)ResolveTide("shelter");
+            GetViewport().SetInputAsHandled();return;
+        }
         if(picker.Visible)
         {
             if(k.Keycode==Key.Escape){picker.Close();GetViewport().SetInputAsHandled();}
@@ -797,7 +803,7 @@ public partial class FreeSailingView : Control
             if(live.WitnessedReceipt is {} receipt&&live.Place==live.RecipientPort)
                 courierWords.Text+=$"\n碼頭已成交：{receipt.Date}　{receipt.Rival}{(receipt.Sold?"賣出":"買進")}{receipt.GoodName} {receipt.Units} 件。";
             courierDeadline.Text=(live.Phase is "sealed" or "invitation")&&live.DueDate is {} by
-                ?$"收信至 {by}（含當日）。約 {live.EtaDays} 日可到大員。":"";
+                ?$"收信至 {by}（含當日）。"+(live.Place==live.RecipientPort?"已抵達大員。":$"約 {live.EtaDays} 日可到大員。"):"";
             takeLetter.Visible=live.CanAccept;
             leaveLetter.Visible=live.CanDecline;
             deliverLetter.Visible=live.CanDeliver;
