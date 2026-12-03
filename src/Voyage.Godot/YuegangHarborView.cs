@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace Voyage.Presentation;
@@ -9,10 +10,12 @@ public partial class YuegangHarborView : Control
     public Action Market=null!,Tavern=null!,Supplies=null!,Chart=null!;
     public bool ArtLoaded {get;private set;}
     const string ArtPath="res://Art/Yuegang/harbor-b.webp";
-    static readonly Color Ink=new("#233b45"), Paper=new("#f7e9cb"), Gold=new("#f5c77d");
+    static readonly Color Ink=new("#233e35"), Paper=new("#f7e9cb"), Gold=new("#f5c77d");
     Label landingBadge=null!;
     PanelContainer badgeBand=null!;
     Tween? arrival;
+    Vector2 sourceSize=new(1280,960);
+    readonly List<(Button Control,Vector2 Point)> doors=new(3);
 
     public override void _Ready()
     {
@@ -21,6 +24,7 @@ public partial class YuegangHarborView : Control
         AddChild(baseColor);baseColor.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         Texture2D? painting=ResourceLoader.Exists(ArtPath)?GD.Load<Texture2D>(ArtPath):null;
         ArtLoaded=painting!=null;
+        if(painting!=null)sourceSize=painting.GetSize();
         var art=new TextureRect{Texture=painting,ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode=TextureRect.StretchModeEnum.KeepAspectCovered,MouseFilter=MouseFilterEnum.Ignore};
         AddChild(art);art.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -32,28 +36,30 @@ public partial class YuegangHarborView : Control
             Anchored(pending,.13f,.3f,.87f,.3f,0,0,0,36);
         }
 
-        var top=Band("#223944",.94f);
+        var top=Band("#233e35",.91f);
         Anchored(top,0,0,1,0,12,12,-12,0);
         var bar=new HBoxContainer();bar.AddThemeConstantOverride("separation",10);top.AddChild(bar);
-        var title=Text("月 港   ／   漲 潮 埠",23,Paper);
+        var title=Text("月港　／　漲潮埠",22,Paper);
         title.SizeFlagsHorizontal=SizeFlags.ExpandFill;bar.AddChild(title);
-        var back=Door("YuegangBackChart","回海圖／航向 [Esc]",Chart,true);
+        var back=Door("YuegangBackChart","回海圖 [Esc]",Chart,true);
         bar.AddChild(back);
 
         DoorAt("YuegangMarket","交易所",Market,.12f,.70f);
         DoorAt("YuegangTavern","望潮酒館",Tavern,.36f,.56f);
         DoorAt("YuegangSupplies","補給碼頭",Supplies,.85f,.79f);
 
-        badgeBand=Band("#223944",.92f);
-        Anchored(badgeBand,.04f,1,.96f,1,0,-58,0,-12);
-        landingBadge=Text("已泊月港",16,Gold);badgeBand.AddChild(landingBadge);
+        badgeBand=Band("#233e35",.88f);
+        Anchored(badgeBand,0,1,0,1,12,-48,218,-12);
+        landingBadge=Text("已泊月港",15,Gold);badgeBand.AddChild(landingBadge);
+        Resized+=PlaceDoors;
+        PlaceDoors();
     }
 
     public void Present(bool confirmedArrival)
     {
         Show();
         arrival?.Kill();
-        landingBadge.Text=confirmedArrival?"纜繩已繫好　／　靠泊月港":"已泊月港　／　可沿碼頭下船";
+        landingBadge.Text=confirmedArrival?"纜繩繫妥　／　月港":"已泊月港";
         badgeBand.Modulate=Colors.White;
         if(!confirmedArrival)return;
         // A single warm acknowledgement during berthing, not a second continuously rendered layer.
@@ -86,7 +92,25 @@ public partial class YuegangHarborView : Control
     void DoorAt(string id,string title,Action action,float x,float y)
     {
         var button=Door(id,title,action);
-        Anchored(button,x,y,x,y,-60,0,60,42);
+        AddChild(button);
+        doors.Add((button,new Vector2(x,y)));
+    }
+
+    void PlaceDoors()
+    {
+        // Follow the landmarks in the center-cropped original image when the drawer opens or the window expands.
+        if(Size.X<1||Size.Y<1)return;
+        float scale=Math.Max(Size.X/sourceSize.X,Size.Y/sourceSize.Y);
+        var drawn=sourceSize*scale;
+        var start=(Size-drawn)*.5f;
+        foreach(var entry in doors)
+        {
+            Vector2 hit=start+entry.Point*drawn;
+            entry.Control.Size=new Vector2(130,42);
+            entry.Control.Position=new Vector2(
+                Math.Clamp(hit.X-65,8,Math.Max(8,Size.X-138)),
+                Math.Clamp(hit.Y,58,Math.Max(58,Size.Y-60)));
+        }
     }
 
     static Button Door(string id,string title,Action action,bool back=false)
@@ -97,8 +121,8 @@ public partial class YuegangHarborView : Control
         b.AddThemeColorOverride("font_color",Paper);
         b.AddThemeColorOverride("font_hover_color",Colors.White);
         b.AddThemeColorOverride("font_pressed_color",Colors.White);
-        b.AddThemeStyleboxOverride("normal",Box(new Color(back?"#72533d":"#243d48"),new Color("#d4b382"),14,10));
-        b.AddThemeStyleboxOverride("hover",Box(new Color("#405d61"),Gold,14,10));
+        b.AddThemeStyleboxOverride("normal",Box(new Color(back?"#72533d":"#233e35"),new Color("#d4b382"),14,10));
+        b.AddThemeStyleboxOverride("hover",Box(new Color("#375648"),Gold,14,10));
         b.AddThemeStyleboxOverride("pressed",Box(new Color("#614737"),Gold,14,10));
         b.Pressed+=action;
         return b;

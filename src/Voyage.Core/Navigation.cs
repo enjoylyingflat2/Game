@@ -60,7 +60,7 @@ public sealed partial class World
     Outcome Depart(string actor,ShipState s,string dest,bool reroute)
     {
         if(!ports.ContainsKey(dest))return Outcome.No("port");
-        if(ActiveBuyerOffer is {} offer&&offer.Buyer==actor&&
+        if(OfferFor(actor) is {} offer&&
             (reroute||dest!=offer.Port||s.Port!=offer.PostedAt))return Outcome.No("offer-itinerary");
         if(reroute && (s.Port!=""||dest==s.Destination))return Outcome.No("route");
         if(!reroute && (s.Port==""||dest==s.Port))return Outcome.No("route");

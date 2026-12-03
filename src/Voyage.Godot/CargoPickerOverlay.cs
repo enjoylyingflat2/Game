@@ -20,7 +20,7 @@ public partial class CargoPickerOverlay : Control
         ZIndex=20;
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         panel.AddThemeStyleboxOverride("panel",new StyleBoxFlat{
-            BgColor=new Color("#1d3c46"), BorderColor=new Color("#c29e63"),
+            BgColor=new Color("#f3e9d2"), BorderColor=new Color("#948164"),
             BorderWidthTop=1,BorderWidthBottom=1,BorderWidthLeft=1,BorderWidthRight=1,
             ContentMarginLeft=10,ContentMarginRight=10,ContentMarginTop=9,ContentMarginBottom=9
         });
@@ -52,7 +52,13 @@ public partial class CargoPickerOverlay : Control
                 MouseDefaultCursorShape=CursorShape.PointingHand
             };
             button.AddThemeFontSizeOverride("font_size",16);
-            if(current){button.AddThemeColorOverride("font_color",new Color("#ffd28a"));first=i;}
+            button.AddThemeColorOverride("font_color",new Color(current?"#73462e":"#233e35"));
+            button.AddThemeColorOverride("font_hover_color",new Color("#233e35"));
+            button.AddThemeColorOverride("font_focus_color",new Color("#233e35"));
+            button.AddThemeStyleboxOverride("normal",ChoiceBox(current?"#eed7ad":"#e7ddc3"));
+            button.AddThemeStyleboxOverride("hover",ChoiceBox("#fff0cc"));
+            button.AddThemeStyleboxOverride("pressed",ChoiceBox("#d7c19c"));
+            if(current)first=i;
             button.Pressed+=()=>{
                 var callback=choose;
                 Close();
@@ -76,6 +82,9 @@ public partial class CargoPickerOverlay : Control
         if(options.Length>0)options[first].GrabFocus();
         ExportInputTrace.Hits(this,options);
     }
+
+    static StyleBoxFlat ChoiceBox(string fill)=>new(){BgColor=new Color(fill),
+        ContentMarginLeft=7,ContentMarginRight=7,ContentMarginTop=3,ContentMarginBottom=3};
 
     public void Close()
     {

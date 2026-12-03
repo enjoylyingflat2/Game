@@ -22,7 +22,9 @@ static class ExportInputTrace
         foreach(var control in controls)
         {
             if(!GodotObject.IsInstanceValid(control)||!control.IsVisibleInTree()||control is Button {Disabled:true})continue;
-            Vector2 p=control.GetGlobalRect().GetCenter();
+            // Real X11 inputs use client pixels, not coordinates in the scaled game canvas.
+            var window=control.GetWindow();
+            Vector2 p=control.GetScreenTransform()*(control.Size*.5f)-(Vector2)window.Position;
             GD.Print($"EXPORT_HIT {control.Name} {(int)Math.Round(p.X)} {(int)Math.Round(p.Y)}");
         }
     }

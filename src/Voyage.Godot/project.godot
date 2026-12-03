@@ -6,10 +6,10 @@ run/main_scene="res://FirstVoyageView.tscn"
 config/features=PackedStringArray("4.7", "C#", "GL Compatibility")
 
 [display]
-window/size/viewport_width=1120
-window/size/viewport_height=680
+window/size/viewport_width=1280
+window/size/viewport_height=720
 window/stretch/mode="canvas_items"
-window/stretch/aspect="keep"
+window/stretch/aspect="expand"
 
 [dotnet]
 project/assembly_name="Voyage.Godot"
@@ -17,4 +17,4 @@ project/assembly_name="Voyage.Godot"
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-environment/defaults/default_clear_color=Color(0.027, 0.079, 0.109, 1)
+environment/defaults/default_clear_color=Color(0.137, 0.243, 0.208, 1)

@@ -52,7 +52,7 @@ internal sealed class WorldState
     public int Day {get;set;}
     public int Seed {get;set;}
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public BuyerOffer? BuyerOffer {get;set;}
+    public Dictionary<string,BuyerOffer>? BuyerOffers {get;set;}
     public Dictionary<string,ShipState> Ships {get;set;}=new();
     public Dictionary<string,MarketState> Markets {get;set;}=new();
     public Dictionary<string,uint> Streams {get;set;}=new();

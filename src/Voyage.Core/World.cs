@@ -39,7 +39,7 @@ public sealed partial class World
         Ship("player","yuegang",1,20000);
         foreach(var company in catalog.Companies) Ship(company.Id,company.Home,1,20000);
         Ship("coast1","manila",0,11000); Ship("coast2","tayouan",0,11000);
-        Ship("coast3",catalog.Ports[^1].Id,0,11000); Ship("coast4","manila",0,11000);
+        Ship("coast3",catalog.Ports[^1].Id,0,11000); Ship("coast4",coastalOffers?"macau":"manila",0,11000);
         foreach(var charter in charters) Ship(charter.Id,charter.Home,1,charter.CashCents);
         Actors=Array.AsReadOnly(State.Ships.Keys.ToArray());
         foreach(var port in catalog.Ports) TakeSnapshot(port.Id);

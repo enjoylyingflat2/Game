@@ -16,7 +16,7 @@ public partial class SeaAtlas : Control
     public string Selected="";
     string hovered="";
     readonly Dictionary<string,Button> pins=new();
-    static readonly Color Sea=new("#173e4b"),Grid=new("#30545b"),Land=new("#b5ad8b"),Shore=new("#e3d0a3"),
+    static readonly Color Sea=new("#173e4b"),Grid=new("#31574c38"),Land=new("#b5ad8b"),Shore=new("#e3d0a3"),
         Gold=new("#ffd28a"),Coral=new("#f88b71"),Jade=new("#a2cfbb"),Paper=new("#e7e0c4");
     // Hand-drafted, intentionally simplified coastline; lon,lat pairs.
     static readonly float[][] Coasts=[
@@ -29,14 +29,28 @@ public partial class SeaAtlas : Control
         [131,34.1f,132.2f,34.4f,133.4f,34.4f,135.9f,35.4f,136,38,133.5f,36.3f,132.5f,35.5f,131.4f,34.9f],
         [126,38,130,38,129.4f,35.7f,129.1f,35.1f,128.5f,34.9f,127.5f,34.7f,126.4f,34.3f,126.1f,35.2f]
     ];
+    Texture2D? waterArt,landArt,playerArt,rivalArt,coastalArt,portArt;
+    public bool ArtLoaded=>waterArt!=null&&landArt!=null&&playerArt!=null&&rivalArt!=null&&coastalArt!=null&&portArt!=null;
+    static Texture2D? Art(string name)
+    {
+        string path="res://Art/SeaChart/"+name;
+        return ResourceLoader.Exists(path)?ResourceLoader.Load<Texture2D>(path):null;
+    }
+    void Icon(Texture2D? art,Vector2 p,float size)
+    {
+        if(art!=null)DrawTextureRect(art,new Rect2(p-new Vector2(size,size)*.5f,new Vector2(size,size)),false);
+    }
     Vector2 P(double lat,double lon)=>new((float)((lon-104.3)/29.1)*Size.X,(float)((35.6-lat)/24.1)*(Size.Y-100)+27);
     public override void _Ready()
     {
+        waterArt=Art("water.webp");landArt=Art("land.webp");playerArt=Art("ship-player.png");
+        rivalArt=Art("ship-rival.png");coastalArt=Art("ship-coastal.png");portArt=Art("port-landmark.png");
+        TextureRepeat=TextureRepeatEnum.Enabled;
         ClipContents=true;CustomMinimumSize=new Vector2(400,340);
         foreach(var p in Game.Ports)
         {
-            var b=new Button{Name="Port_"+p.Id,Text="◉ "+p.Name,MouseDefaultCursorShape=CursorShape.PointingHand};
-            var box=new StyleBoxFlat{BgColor=new Color("#193943"),BorderColor=new Color("#bfab7c"),BorderWidthBottom=1,ContentMarginLeft=4,ContentMarginRight=4};
+            var b=new Button{Name="Port_"+p.Id,Text=p.Name,MouseDefaultCursorShape=CursorShape.PointingHand};
+            var box=new StyleBoxFlat{BgColor=new Color("#29483b"),BorderColor=new Color("#bfab7c"),BorderWidthBottom=1,ContentMarginLeft=4,ContentMarginRight=4};
             b.AddThemeStyleboxOverride("normal",box);b.AddThemeFontSizeOverride("font_size",15);b.AddThemeColorOverride("font_color",Paper);AddChild(b);pins[p.Id]=b;
             string id=p.Id;b.Pressed+=()=>SelectPort(id);
             b.MouseEntered+=()=>{hovered=id;QueueRedraw();};
@@ -58,36 +72,54 @@ public partial class SeaAtlas : Control
     {
         if(Game==null)return;
         DrawRect(new Rect2(Vector2.Zero,Size),Sea);
+        if(waterArt!=null)
+        {
+            DrawTextureRect(waterArt,new Rect2(Vector2.Zero,Size),true);
+            DrawRect(new Rect2(Vector2.Zero,Size),new Color("#173f3a38"));
+        }
         for(int lon=105;lon<=135;lon+=5){var x=P(0,lon).X;DrawLine(new(x,0),new(x,Size.Y-60),Grid);}
         for(int lat=10;lat<=35;lat+=5){var y=P(lat,110).Y;DrawLine(new(0,y),new(Size.X,y),Grid);}
         foreach(var line in Coasts)
         {
             var pts=new Vector2[line.Length/2];for(int i=0;i<pts.Length;i++)pts[i]=P(line[2*i+1],line[2*i]);
-            DrawColoredPolygon(pts,Land);for(int i=0;i<pts.Length;i++)DrawLine(pts[i],pts[(i+1)%pts.Length],Shore,1.8f,true);
+            if(landArt!=null)
+                DrawColoredPolygon(pts,Colors.White,pts.Select(p=>p/390f).ToArray(),landArt);
+            else DrawColoredPolygon(pts,Land);
+            for(int i=0;i<pts.Length;i++)DrawLine(pts[i],pts[(i+1)%pts.Length],Shore,1.8f,true);
         }
         foreach(var lane in Game.Lanes)
         {
             bool active=lane.From==Selected||lane.To==Selected;
             for(int i=1;i<lane.Points.Length;i++){var a=lane.Points[i-1];var b=lane.Points[i];DrawDashedLine(P(a.Lat,a.Lon),P(b.Lat,b.Lon),active?new Color("#bea378"):new Color("#6e8a83"),1.5f,5);}
         }
-        for(int i=1;i<Course.Length;i++){var a=Course[i-1];var b=Course[i];DrawLine(P(a.Lat,a.Lon),P(b.Lat,b.Lon),Gold,2.8f,true);}
-        Type(P(26.9,109),"閩　海",23,new Color("#555b4e"));Type(P(24.6,125.5),"東　海",19,new Color("#7c9c9a"));
-        Type(P(13.9,110.8),"南　海",22,new Color("#7c9c9a"));
-        foreach(var p in Game.Ports){var v=P(p.Lat,p.Lon);DrawCircle(v,3,Paper);if(p.Id==Selected)DrawArc(v,8,0,Mathf.Tau,24,Gold,2,true);}
+        for(int i=1;i<Course.Length;i++)
+        {
+            var a=Course[i-1];var b=Course[i];
+            var from=P(a.Lat,a.Lon);var to=P(b.Lat,b.Lon);
+            DrawLine(from,to,new Color("#305047"),5.2f,true);
+            DrawLine(from,to,Gold,2.8f,true);
+        }
+        Type(P(26.9,109),"閩　海",16,new Color("#555b4e"));Type(P(24.6,125.5),"東　海",14,new Color("#456b61"));
+        Type(P(13.9,110.8),"南　海",15,new Color("#456b61"));
+        foreach(var p in Game.Ports){var v=P(p.Lat,p.Lon);if(portArt!=null)Icon(portArt,v+new Vector2(0,-9),26);else DrawCircle(v,3,Paper);if(p.Id==Selected)DrawArc(v,8,0,Mathf.Tau,24,Gold,2,true);}
         foreach(var ship in Ships.OrderBy(x=>x.Player))
         {
             var pos=P(ship.Lat,ship.Lon);
             if(ship.Port.Length>0){int k=Array.IndexOf(Ships,ship);pos+=new Vector2(5+(k%4)*6,9+(k/4)*7);}
             double h=ship.HeadingDegrees;var f=new Vector2((float)Math.Sin(h*Math.PI/180),-(float)Math.Cos(h*Math.PI/180));var side=new Vector2(-f.Y,f.X);
             var color=ship.Player?Gold:ship.Id.StartsWith("coast",StringComparison.Ordinal)?Jade:Coral;
-            float ksize=ship.Player?1.2f:.83f;
-            DrawColoredPolygon([pos+f*9*ksize,pos-f*5*ksize+side*4*ksize,pos-f*3*ksize,pos-f*5*ksize-side*4*ksize],color);
+            var art=ship.Player?playerArt:ship.Id.StartsWith("coast",StringComparison.Ordinal)?coastalArt:rivalArt;
+            if(ship.Player)DrawArc(pos,20,0,Mathf.Tau,32,Gold,1.25f,true);
+            if(art!=null)Icon(art,pos,ship.Player?48:38);
+            else DrawCircle(pos,ship.Player?5:3,color);
+            if(ship.Port=="")DrawLine(pos+f*13,pos+f*19,color,1.6f,true);
             if(ship.Port==""){DrawLine(pos-f*6+side*2,pos-f*14+side*5,new Color(color,.6f),1.2f,true);DrawLine(pos-f*6-side*2,pos-f*14-side*5,new Color(color,.6f),1.2f,true);}
-            if(ship.Player)DrawArc(pos,12,0,Mathf.Tau,24,Gold,1,true);
         }
-        var baseY=Size.Y-57;DrawRect(new Rect2(0,baseY,Size.X,60),new Color("#142f39"));
-        Type(new(12,baseY+23),"▲ 自船",15,Gold);Type(new(89,baseY+23),"▲ 競商",15,Coral);Type(new(164,baseY+23),"▲ 沿岸船",15,Jade);
+        var baseY=Size.Y-57;DrawRect(new Rect2(0,baseY,Size.X,60),new Color("#233e35"));
+        Icon(playerArt,new(22,baseY+18),25);Type(new(36,baseY+23),"自船",14,Gold);
+        Icon(rivalArt,new(89,baseY+18),25);Type(new(104,baseY+23),"競商",14,Coral);
+        Icon(coastalArt,new(160,baseY+18),25);Type(new(175,baseY+23),"沿岸船",14,Jade);
         var hover=Game.Ports.FirstOrDefault(p=>p.Id==hovered);
-        Type(new(12,baseY+46),hover!=null?$"{hover.Name}    在地貨：{hover.Specialty}":"點港名選港　／　金線：現行航向　／　虛線：商路　／　北向上",14,Paper);
+        Type(new(12,baseY+46),hover!=null?$"{hover.Name}    在地貨：{hover.Specialty}":"點港名定航　／　黃線：本船航向",14,Paper);
     }
 }

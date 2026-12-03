@@ -130,7 +130,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.70, 0.77, 0.75, 1)
 theme_override_font_sizes/font_size = 14
-text = "滑鼠點選   ／   Tab 或 ← → 選項   ／   Enter 確認"
+text = "滑鼠點選　／　Tab 選項　／　Enter 確認　／　F11 全畫面"
 
 [node name="Status" type="Label" parent="Margins/Body/Foot"]
 unique_name_in_owner = true

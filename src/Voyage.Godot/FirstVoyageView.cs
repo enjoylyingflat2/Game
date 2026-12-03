@@ -12,8 +12,9 @@ public partial class FirstVoyageView : Control
     static readonly string[] Captions=["讀報","配貨","出港","遇船","選航向","入港","對帳"];
     static readonly Color Paper=new("#f3e6c8"), DarkInk=new("#15343d"), QuietInk=new("#4b5751"),
         Stroke=new("#c9b58b"), Red=new("#8e392d"), RedDark=new("#612921"), White=new("#fff2d1"),
-        Brass=new("#f3c981"), Pale=new("#cbd5c6"), Night=new("#132e3a");
+        Brass=new("#f3c981"), Pale=new("#cbd5c6"), Night=new("#233e35");
     FirstVoyage? _trip;
+    Window.ModeEnum priorWindowMode=Window.ModeEnum.Windowed;
     FirstVoyageRound _round=FirstVoyageRound.Opening;
     VoyageChart _chart=null!;
     Label _kicker=null!,_heading=null!,_dispatch=null!,_status=null!;
@@ -96,8 +97,8 @@ public partial class FirstVoyageView : Control
         _heading.AddThemeFontSizeOverride("font_size",56);
         _dispatch.Text="潮起月港，今日往何處去？";
         _dispatch.AddThemeFontSizeOverride("font_size",23);
-        _detail.AddChild(Words("自由航行：做自己的船主。點海圖上的港口定航向，挑貨出海，留意途中迎面駛來的船。",19,DarkInk));
-        _detail.AddChild(Words("初次掌舵？首航教學帶你讀信、裝貨，並在海上做一次交易抉擇。",16,QuietInk));
+        _detail.AddChild(Words("選港、挑貨，從月港起錨。",22,DarkInk));
+        _detail.AddChild(Words("第一次掌舵，可先走一趟首航教學。",16,QuietInk));
         _status.Text="六港商路　｜　季風與信船";
         SetActions(["自由航行","首航教學"],i=>{if(i==1)StartVoyage(0);else OpenFree();});
         ExportInputTrace.Hits(this,_orders.GetNode<Button>("Action0"));
@@ -106,13 +107,44 @@ public partial class FirstVoyageView : Control
     {
         try
         {
-            var view=new FreeSailingView {Name="FreeView", Game=new FreeVoyage(WorldResources.DefaultJson())};
+            int seed=FreeSeed();
+            var view=new FreeSailingView {Name="FreeView", Game=new FreeVoyage(WorldResources.DefaultJson(),seed),
+                ToggleFullscreen=ToggleGameWindow};
+            SetMeta("free_seed",seed);
             view.Leave=()=>{RemoveChild(view);view.QueueFree();GetNode<Control>("Margins").Show();ShowTitle();};
             GetNode<Control>("Margins").Hide();SetMeta("stage_id","free");AddChild(view);
             view.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         }
         catch(Exception e){GetNode<Control>("Margins").Show();ShowFailure(e);}
     }
+    static int FreeSeed()
+    {
+        const string prefix="--voyage-seed=";
+        var seed=Array.Find(OS.GetCmdlineUserArgs(),a=>a.StartsWith(prefix,StringComparison.Ordinal));
+        if(seed is null)return System.Security.Cryptography.RandomNumberGenerator.GetInt32(1,int.MaxValue);
+        if(int.TryParse(seed[prefix.Length..],NumberStyles.Integer,CultureInfo.InvariantCulture,out var fixedSeed))return fixedSeed;
+        throw new ArgumentException("自由航行的種子須為 32 位元整數。");
+    }
+
+    void ToggleGameWindow()
+    {
+        var w=GetWindow();
+        if(w.Mode is Window.ModeEnum.Fullscreen or Window.ModeEnum.ExclusiveFullscreen)
+            w.Mode=priorWindowMode;
+        else
+        {
+            priorWindowMode=w.Mode==Window.ModeEnum.Maximized?Window.ModeEnum.Maximized:Window.ModeEnum.Windowed;
+            w.Mode=Window.ModeEnum.Fullscreen;
+        }
+    }
+
+    public override void _Input(InputEvent e)
+    {
+        if(e is not InputEventKey {Pressed:true,Echo:false,Keycode:Key.F11})return;
+        ToggleGameWindow();
+        GetViewport().SetInputAsHandled();
+    }
+
     void StartVoyage(int _)
     {
         try { _trip=new FirstVoyage(WorldResources.DefaultJson(),_round);Refresh(); }
