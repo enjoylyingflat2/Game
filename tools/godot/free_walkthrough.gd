@@ -698,7 +698,7 @@ func _test_optional_survey() -> bool:
 	return await _do("ReturnTitle")
 
 func _test_origin_and_archive() -> bool:
-	var choice:=current_scene.find_child("FreeOriginChoice",true,false) as OptionButton
+	var choice:=current_scene.find_child("FreeOriginChoice",true,false) as Button
 	if not choice:
 		_fail("標題缺三種可略過的出身")
 		return false
@@ -710,9 +710,11 @@ func _test_origin_and_archive() -> bool:
 	if root.gui_get_focus_owner()!=choice:
 		_fail("出身選擇不能只靠滑鼠")
 		return false
-	if not await _click(choice):
+	_key(KEY_ENTER)
+	await _settle()
+	if current_scene.get_meta("opening_origin","")!="sail-loft":
+		_fail("鍵盤選擇第一次應切到帆房")
 		return false
-	_key(KEY_END)
 	_key(KEY_ENTER)
 	await _settle()
 	if current_scene.get_meta("opening_origin","")!="warehouse":

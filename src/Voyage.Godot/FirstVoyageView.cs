@@ -136,7 +136,7 @@ public partial class FirstVoyageView : Control
     private int originIndex;
     private PanelContainer? openingStrip;
 
-    OptionButton AddOpeningChoice()
+    Button AddOpeningChoice()
     {
         // This optional strip must not change the minimum height of the main title actions.
         if(openingStrip!=null){RemoveChild(openingStrip);openingStrip.QueueFree();}
@@ -152,16 +152,15 @@ public partial class FirstVoyageView : Control
         var title=Words("出身",15,DarkInk);
         title.AutowrapMode=TextServer.AutowrapMode.Off;
         row.AddChild(title);
-        var pick=new OptionButton{Name="FreeOriginChoice",CustomMinimumSize=new Vector2(154,32),
-            MouseDefaultCursorShape=CursorShape.PointingHand};
+        var pick=new Button{Name="FreeOriginChoice",CustomMinimumSize=new Vector2(154,32),FocusMode=FocusModeEnum.All,
+            TooltipText="按一下換出身；只微調起手資源。",MouseDefaultCursorShape=CursorShape.PointingHand};
         pick.AddThemeFontSizeOverride("font_size",15);
         pick.AddThemeStyleboxOverride("normal",Box(Paper,Stroke,1,5,10,3));
         pick.AddThemeStyleboxOverride("hover",Box(new Color("#faeed1"),Red,1,5,10,3));
         pick.AddThemeColorOverride("font_color",DarkInk);
         pick.AddThemeColorOverride("font_hover_color",DarkInk);
         pick.AddThemeColorOverride("font_focus_color",DarkInk);
-        foreach(var person in FreeVoyage.StartingOrigins)pick.AddItem(person.Name);
-        pick.Selected=originIndex;
+        
         row.AddChild(pick);
         var brief=Words("",14,DarkInk);
         brief.AutowrapMode=TextServer.AutowrapMode.Off;
@@ -171,10 +170,11 @@ public partial class FirstVoyageView : Control
         void Present()
         {
             var origin=FreeVoyage.StartingOrigins[originIndex];
+            pick.Text=origin.Name+" ↻";
             brief.Text=$"{Money(origin.Cash)} 銀・{origin.Supplies} 日糧・{origin.Capacity} 艙";
             SetMeta("opening_origin",origin.Id);
         }
-        pick.ItemSelected+=index=>{originIndex=(int)index;Present();};
+        pick.Pressed+=()=>{originIndex=(originIndex+1)%FreeVoyage.StartingOrigins.Count;Present();};
         Present();
         return pick;
     }
