@@ -3,6 +3,7 @@ extends SceneTree
 # This harness never invokes a C# method or emits a Button signal directly.
 var folder := ""
 var free: Control
+var ambient_unpaused := false
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -144,6 +145,52 @@ func _shot(name: String) -> bool:
 	print("FREE_SCREENSHOT ",name)
 	return true
 
+func _check_chart_interactions() -> bool:
+	var atlas := free.find_child("SeaAtlas",true,false) as Control
+	if not atlas or not atlas.is_visible_in_tree() or not free.has_meta("chart_width"):
+		_fail("找不到實際水彩海圖尺寸")
+		return false
+	var rect := atlas.get_global_rect()
+	var width := float(free.get_meta("chart_width"))
+	var day := int(free.get_meta("day",-1))
+	var cash := int(free.get_meta("cash_cents",-1))
+	var destination := str(free.get_meta("destination",""))
+	if not await _do("DetailsToggle"):
+		return false
+	if not bool(free.get_meta("details_open",false)) or not atlas.get_global_rect().is_equal_approx(rect) or not is_equal_approx(float(free.get_meta("chart_width")),width):
+		_fail("打開抽屜不應擠壓海圖")
+		return false
+	if not await _do("DetailsToggle"):
+		return false
+	if bool(free.get_meta("details_open",true)) or not atlas.get_global_rect().is_equal_approx(rect):
+		_fail("收起抽屜不應移動海圖")
+		return false
+	if not await _click(free.find_child("Ship_player",true,false) as Control):
+		return false
+	if free.get_meta("inspected_ship","")!="player":
+		_fail("點擊玩家船應釘選該船")
+		return false
+	if not await _shot("00b-海圖船名"):
+		return false
+	if not await _click(free.find_child("Ship_player",true,false) as Control):
+		return false
+	if free.get_meta("inspected_ship","missing")!="":
+		_fail("再次點擊同一艘船應解除釘選")
+		return false
+	if int(free.get_meta("day",-1))!=day or int(free.get_meta("cash_cents",-1))!=cash or free.get_meta("destination","")!=destination:
+		_fail("看船與切換抽屜不得耗時、扣銀或改航向")
+		return false
+	print("FREE_CHART_INTERACTIONS_OK")
+	return true
+
+func _sample_ambient(previous: int) -> int:
+	var count := int(free.get_meta("ambient_crossings",0))
+	if count>previous and not bool(free.get_meta("last_crossing_decision",true)) and not bool(free.get_meta("paused",true)) and free.get_meta("port","") == "":
+		if not ambient_unpaused and not folder.is_empty():
+			call_deferred("_shot","02c-過船不停航")
+		ambient_unpaused = true
+	return count
+
 func _check_chart_layout() -> bool:
 	if not bool(free.get_meta("chart_art_ready",false)):
 		_fail("實際海圖沒有載入水彩美術")
@@ -227,7 +274,7 @@ func _yuegang_landing() -> bool:
 	if int(free.get_meta("cash_cents",0))>=cash or int(free.get_meta("supplies",0))!=supplies+5 or int(free.get_meta("day",-1))!=day:
 		_fail("補給沒有以現銀購買五日份")
 		return false
-	if not await _leave_landing() or not await _check_chart_layout() or not await _do("YuegangEnterHarbor"):
+	if not await _leave_landing() or not await _check_chart_layout() or not await _check_chart_interactions() or not await _do("YuegangEnterHarbor"):
 		return false
 	if not bool(free.get_meta("harbor_landing",false)):
 		_fail("停泊月港時無法從海圖返回港景")
@@ -327,8 +374,10 @@ func _fulfill_offer(good: String, destination: String, units: int, shot: String)
 	if not await _leave_landing() or not await _do("SailButton"):
 		return false
 	var guard := Time.get_ticks_msec()+25000
+	var ambient := int(free.get_meta("ambient_crossings",0))
 	while free.get_meta("port","")=="" and Time.get_ticks_msec()<guard:
 		await process_frame
+		ambient = _sample_ambient(ambient)
 		if bool(free.get_meta("paused",false)) and free.get_meta("event_kind","")=="encounter":
 			if not await _do("PauseButton"):
 				return false
@@ -342,6 +391,38 @@ func _fulfill_offer(good: String, destination: String, units: int, shot: String)
 		_fail("靠港交貨現銀和貨物沒有真正對轉")
 		return false
 	print("FREE_OFFER_HANDOVER ",destination," ",good," cost=",buying," paid=",payout)
+	return true
+
+func _test_course_refill() -> bool:
+	if not await _leave_landing() or not await _do("Port_nagasaki") or not await _do("SailButton"):
+		return false
+	if free.get_meta("port","missing")!="" or free.get_meta("destination","")!="nagasaki":
+		_fail("補給驗收需要先實際航向長崎")
+		return false
+	var until := Time.get_ticks_msec()+25000
+	while free.get_meta("port","")=="" and Time.get_ticks_msec()<until:
+		await process_frame
+		if bool(free.get_meta("paused",false)) and free.get_meta("event_kind","")=="encounter":
+			if not await _do("PauseButton"):
+				return false
+	if free.get_meta("port","")!="nagasaki":
+		_fail("補給驗收未抵達長崎")
+		return false
+	if not await _do("Port_macau"):
+		return false
+	var need := int(free.get_meta("course_refill_days",0))
+	var before := int(free.get_meta("supplies",-1))
+	var cash := int(free.get_meta("cash_cents",-1))
+	var day := int(free.get_meta("day",-1))
+	if need<=0:
+		_fail("長崎去澳門應顯示補給缺口")
+		return false
+	if not await _do("SupplyForCourse"):
+		return false
+	if int(free.get_meta("supplies",-1))!=before+need or int(free.get_meta("cash_cents",-1))!=cash-need*6 or int(free.get_meta("day",-1))!=day or free.get_meta("port","")!="nagasaki" or free.get_meta("destination","missing")!="":
+		_fail("一鍵補足應精確加補給、按日扣銀，但不出港或耗時")
+		return false
+	print("FREE_SUPPLY_PLAN_OK")
 	return true
 
 func _run() -> void:
@@ -468,8 +549,10 @@ func _run() -> void:
 	var moved := false
 	var guard := Time.get_ticks_msec()+25000
 	var last_contact := -1
+	var ambient := int(free.get_meta("ambient_crossings",0))
 	while free.get_meta("port","")=="" and Time.get_ticks_msec()<guard:
 		await process_frame
+		ambient = _sample_ambient(ambient)
 		var now := int(free.get_meta("day",start_day))
 		if now>start_day and _location()!=start_point:
 			moved=true
@@ -546,8 +629,10 @@ func _run() -> void:
 		_fail("離開馬尼拉後應先在海上往月港航行")
 		return
 	var return_deadline := Time.get_ticks_msec()+25000
+	ambient = int(free.get_meta("ambient_crossings",0))
 	while free.get_meta("port","")=="" and Time.get_ticks_msec()<return_deadline:
 		await process_frame
+		ambient = _sample_ambient(ambient)
 		if bool(free.get_meta("paused",false)) and free.get_meta("event_kind","")=="encounter":
 			if not await _do("PauseButton"):
 				return
@@ -558,8 +643,14 @@ func _run() -> void:
 	if not await _shot("07-回到月港"):
 		return
 	print("YUEGANG_ARRIVAL_OK")
+	if not await _test_course_refill():
+		return
 	if not await _do("ReturnTitle") or current_scene.get_meta("stage_id","")!="title":
 		_fail("完成兩張船單後應仍可回標題")
 		return
+	if not ambient_unpaused:
+		_fail("實際航行時未觀測到一個不暫停的無決策交會")
+		return
+	print("FREE_AMBIENT_CONTINUES_OK")
 	print("FREE_WALKTHROUGH_OK")
 	quit(0)
