@@ -29,7 +29,7 @@ func _key(key: int, control_held: bool=false, unicode: int=0) -> void:
 
 func _click(button: Control) -> bool:
 	if not button or not button.is_visible_in_tree() or (button is BaseButton and button.disabled):
-		_fail("找不到可用按鈕")
+		_fail("找不到可用按鈕：" + (str(button.name) if button else "（不存在）"))
 		return false
 	var point := button.get_global_rect().get_center()
 	if not root.get_visible_rect().has_point(point):
@@ -694,6 +694,9 @@ func _run() -> void:
 		return
 	print("FREE_BATCH_BUY 3+1 cents=",silk_buy,"+",other_buy)
 	if not await _shot("01-月港"):
+		return
+	if not bool(free.get_meta("harbor_market_art_ready",false)) or not await _do("MarketBackToDock") or bool(free.get_meta("harbor_market_art_ready",true)):
+		_fail("買完要先從真正的月港交易所回到碼頭，才能進酒館")
 		return
 	if not await _yuegang_tavern() or not await _leave_landing() or not await _do("Port_manila") or not await _do("SailButton"):
 		return
