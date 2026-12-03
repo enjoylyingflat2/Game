@@ -14,7 +14,7 @@ cleanup() {
 }
 trap cleanup EXIT
 env -u DOTNET_ROOT -u DOTNET_ROOT_X64 PATH=/usr/bin:/bin XDG_DATA_HOME="$scratch/data" \
-  ./Voyage --display-driver x11 --audio-driver Dummy --resolution 1120x680 --position 0,0 -- --export-input-trace >"$trace" 2>&1 &
+  stdbuf -oL -eL ./Voyage --display-driver x11 --audio-driver Dummy --resolution 1120x680 --position 0,0 -- --export-input-trace >"$trace" 2>&1 &
 pid=$!
 die() { echo "Exported mouse walkthrough: $*" >&2; exit 1; }
 health() {
