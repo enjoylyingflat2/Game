@@ -737,10 +737,15 @@ public partial class FreeSailingView : Control
 
     VBoxContainer courierPanel=null!;
     Label courierWords=null!,courierDeadline=null!,courierJournal=null!;
-    Button takeLetter=null!,leaveLetter=null!,deliverLetter=null!,returnMessage=null!,markRecipient=null!;
+    Button askEarlyCourier=null!,takeLetter=null!,leaveLetter=null!,deliverLetter=null!,returnMessage=null!,markRecipient=null!;
 
     void AddCourierTavernControls()
     {
+        askEarlyCourier=Act(tavern,"CourierAskRoute","問沈照汐：往大員有口信嗎？",()=>{
+            if(!Game.CourierLetterAction("ask-route"))return;
+            ShowEvent();Refresh();
+            if(takeLetter.IsVisibleInTree())takeLetter.GrabFocus();
+        });
         courierPanel=Col(tavern);
         Line(courierPanel,"一封不必接的信",18,Gold);
         courierWords=Line(courierPanel,"",16,Ivory);
@@ -773,6 +778,7 @@ public partial class FreeSailingView : Control
 
     void RefreshCourier()
     {
+        askEarlyCourier.Visible=Game.CanAskCourier;
         var live=Game.CourierLetter;
         bool localTurn=live is not null&&live.Speaker.Length>0;
         courierPanel.Visible=localTurn;

@@ -37,7 +37,7 @@ public sealed partial class FreeVoyage
         dockSteps.Add(new(kind,target,quantity));
     }
 
-    private static bool ValidCourierAction(string action)=>action is "accept" or "decline" or "deliver" or "return" or "talk";
+    private static bool ValidCourierAction(string action)=>action is "ask-route" or "accept" or "decline" or "deliver" or "return" or "talk";
     partial void RecordCourierChoice(string action)
     {
         if(ValidCourierAction(action))RememberDockStep("courier-letter",action);
@@ -56,7 +56,9 @@ public sealed partial class FreeVoyage
         string digest=linJoinedDay is int day
             ?DockHash(BaseDockDigest()+":lin:"+day.ToString(System.Globalization.CultureInfo.InvariantCulture))
             :BaseDockDigest();
-        return tideBook.Prepared?DockHash(digest+":tide:"+JsonSerializer.Serialize(tideBook,DockJson)):digest;
+        if(tideBook.Prepared)digest=DockHash(digest+":tide:"+JsonSerializer.Serialize(tideBook,DockJson));
+        if(askedCourierDay is int opened)digest=DockHash(digest+":courier-asked:"+opened.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return digest;
     }
 
     public static bool HasDockSave(string root)=>File.Exists(DockPath(root));

@@ -191,4 +191,30 @@ public sealed class FreeDockCourierTests:IDisposable
         Assert.Equal("",v.TidePhase);
         Assert.Equal(3,v.Status.Cargo);
     }
+    [Fact]
+    public void AskingAtFirstPortOpensPrivateLetterWithoutForcingTripAndCanRecruitAfterTwoPorts()
+    {
+        var v=new FreeVoyage(Json);
+        Assert.Null(v.CourierLetter);
+        Assert.True(v.CanAskCourier);
+        var initial=v.Status;
+        Assert.True(v.CourierLetterAction("ask-route"));
+        Assert.False(v.CourierLetterAction("ask-route"));
+        Assert.Equal(initial,v.Status);
+        Assert.True(v.CourierLetter!.CanAccept);
+        v=SaveAndResume(v);
+        Assert.True(v.CourierLetter!.CanAccept);
+        Assert.False(v.CanAskCourier);
+        Assert.True(v.CourierLetterAction("decline"));
+        Assert.Equal(initial,v.Status);
+        Assert.True(v.CourierLetterAction("accept"));
+        Sail(v,"tayouan");
+        Assert.True(v.CourierLetterAction("deliver"));
+        Sail(v,"yuegang");
+        Assert.True(v.CourierLetterAction("return"));
+        Sail(v,"tayouan");
+        Assert.True(v.RecruitLin());
+        Assert.Equal(2,v.Visits.Select(x=>x.Port).Distinct().Count());
+        Assert.True(SaveAndResume(v).LinAboard);
+    }
 }
