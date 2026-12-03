@@ -1,9 +1,14 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://FirstVoyageView.cs" id="1_view"]
+[ext_resource type="Script" path="res://VoyageChart.cs" id="2_chart"]
 
 [sub_resource type="SystemFont" id="SystemFont_chart"]
 font_names = PackedStringArray("Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", "Noto Serif CJK TC", "sans-serif")
+
+[sub_resource type="Theme" id="Theme_ship"]
+default_font = SubResource("SystemFont_chart")
+default_font_size = 16
 
 [node name="FirstVoyageView" type="Control"]
 layout_mode = 3
@@ -12,6 +17,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+theme = SubResource("Theme_ship")
 script = ExtResource("1_view")
 
 [node name="Margins" type="MarginContainer" parent="."]
@@ -22,7 +28,7 @@ anchor_bottom = 1.0
 offset_left = 32.0
 offset_top = 20.0
 offset_right = -32.0
-offset_bottom = -18.0
+offset_bottom = -19.0
 grow_horizontal = 2
 grow_vertical = 2
 
@@ -30,73 +36,105 @@ grow_vertical = 2
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="Banner" type="HBoxContainer" parent="Margins/Body"]
+[node name="Masthead" type="HBoxContainer" parent="Margins/Body"]
 layout_mode = 2
 
-[node name="Brand" type="Label" parent="Margins/Body/Banner"]
+[node name="Brand" type="Label" parent="Margins/Body/Masthead"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_fonts/font = SubResource("SystemFont_chart")
-theme_override_colors/font_color = Color(0.83, 0.89, 0.84, 1)
-theme_override_font_sizes/font_size = 20
-text = "信局  /  海上報價簿"
+theme_override_colors/font_color = Color(0.98, 0.90, 0.71, 1)
+theme_override_font_sizes/font_size = 22
+text = "信局首航   ／   航海簿"
 
-[node name="Mark" type="Label" parent="Margins/Body/Banner"]
+[node name="Edition" type="Label" parent="Margins/Body/Masthead"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.58, 0.79, 0.77, 1)
-text = "VOYAGE   /   01"
-
-[node name="Divider" type="HSeparator" parent="Margins/Body"]
-layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.78, 0.75, 1)
+theme_override_font_sizes/font_size = 14
+text = "試玩版  01    •    1628"
 
 [node name="Stages" type="HBoxContainer" parent="Margins/Body"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 5
 
-[node name="Heading" type="Label" parent="Margins/Body"]
+[node name="Deck" type="HBoxContainer" parent="Margins/Body"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 13
+
+[node name="Chart" type="Control" parent="Margins/Body/Deck"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(410, 430)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.88
+clip_contents = true
+mouse_filter = 2
+script = ExtResource("2_chart")
+
+[node name="Paper" type="PanelContainer" parent="Margins/Body/Deck"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(530, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.12
+
+[node name="PaperMargins" type="MarginContainer" parent="Margins/Body/Deck/Paper"]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_bottom = 16
+
+[node name="LogContents" type="VBoxContainer" parent="Margins/Body/Deck/Paper/PaperMargins"]
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="Kicker" type="Label" parent="Margins/Body/Deck/Paper/PaperMargins/LogContents"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_fonts/font = SubResource("SystemFont_chart")
-theme_override_colors/font_color = Color(0.99, 0.90, 0.72, 1)
+theme_override_font_sizes/font_size = 14
+text = "首航任務"
+
+[node name="Heading" type="Label" parent="Margins/Body/Deck/Paper/PaperMargins/LogContents"]
+unique_name_in_owner = true
+layout_mode = 2
 theme_override_font_sizes/font_size = 30
 autowrap_mode = 3
 text = "正在打開航海簿…"
 
-[node name="LogFrame" type="PanelContainer" parent="Margins/Body"]
-layout_mode = 2
-size_flags_vertical = 3
-
-[node name="Padding" type="MarginContainer" parent="Margins/Body/LogFrame"]
-layout_mode = 2
-theme_override_constants/margin_left = 20
-theme_override_constants/margin_right = 20
-theme_override_constants/margin_top = 12
-theme_override_constants/margin_bottom = 12
-
-[node name="Scroll" type="ScrollContainer" parent="Margins/Body/LogFrame/Padding"]
-layout_mode = 2
-horizontal_scroll_mode = 0
-
-[node name="Dispatch" type="Label" parent="Margins/Body/LogFrame/Padding/Scroll"]
+[node name="Dispatch" type="Label" parent="Margins/Body/Deck/Paper/PaperMargins/LogContents"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 0
-theme_override_fonts/font = SubResource("SystemFont_chart")
-theme_override_font_sizes/font_size = 19
-theme_override_constants/line_spacing = 5
-theme_override_colors/font_color = Color(0.9, 0.94, 0.9, 1)
+theme_override_font_sizes/font_size = 17
+theme_override_constants/line_spacing = 3
 autowrap_mode = 3
 
-[node name="Orders" type="VBoxContainer" parent="Margins/Body"]
+[node name="Detail" type="VBoxContainer" parent="Margins/Body/Deck/Paper/PaperMargins/LogContents"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 6
+size_flags_vertical = 3
+theme_override_constants/separation = 5
 
-[node name="Legend" type="Label" parent="Margins/Body"]
+[node name="Orders" type="HBoxContainer" parent="Margins/Body/Deck/Paper/PaperMargins/LogContents"]
+unique_name_in_owner = true
 layout_mode = 2
-theme_override_fonts/font = SubResource("SystemFont_chart")
-theme_override_colors/font_color = Color(0.68, 0.79, 0.78, 1)
-theme_override_font_sizes/font_size = 15
-text = "點選行動，或用 ↑ ↓ 選擇、Enter 確認。長消息可用滾輪閱讀。"
+theme_override_constants/separation = 8
+
+[node name="Foot" type="HBoxContainer" parent="Margins/Body"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Legend" type="Label" parent="Margins/Body/Foot"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.70, 0.77, 0.75, 1)
+theme_override_font_sizes/font_size = 14
+text = "滑鼠點選   ／   Tab 或 ← → 選項   ／   Enter 確認"
+
+[node name="Status" type="Label" parent="Margins/Body/Foot"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.87, 0.76, 1)
+theme_override_font_sizes/font_size = 14
+horizontal_alignment = 2

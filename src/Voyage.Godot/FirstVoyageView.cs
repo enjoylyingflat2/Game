@@ -1,79 +1,231 @@
 using System;
+using System.Globalization;
 using Godot;
 using Voyage.Core;
 
 namespace Voyage.Presentation;
 
-/// <summary>Presentation and input only. The simulation owns every transition and price.</summary>
+/// <summary>Paper, marks and controls only. Prices, estimates and account balances come from Core.</summary>
 public partial class FirstVoyageView : Control
 {
-    private static readonly string[] Stages = ["quotes", "cargo", "departure", "encounter", "reroute", "arrival", "settlement"];
-    private static readonly string[] Captions = ["舊價", "配貨", "出港", "遇船", "航向", "入港", "結算"];
-    private FirstVoyage _trip = null!;
-    private VBoxContainer _orders = null!;
-    private Label _heading = null!, _dispatch = null!;
-    private readonly Label[] _stamps = new Label[Stages.Length];
+    static readonly string[] Stages=["quotes","cargo","departure","encounter","reroute","arrival","settlement"];
+    static readonly string[] Captions=["讀報","配貨","出港","遇船","選航向","入港","對帳"];
+    static readonly Color Paper=new("#f3e6c8"), DarkInk=new("#15343d"), QuietInk=new("#4b5751"),
+        Stroke=new("#c9b58b"), Red=new("#8e392d"), RedDark=new("#612921"), White=new("#fff2d1"),
+        Brass=new("#f3c981"), Pale=new("#cbd5c6"), Night=new("#132e3a");
+    FirstVoyage? _trip;
+    VoyageChart _chart=null!;
+    Label _kicker=null!,_heading=null!,_dispatch=null!,_status=null!;
+    VBoxContainer _detail=null!;
+    HBoxContainer _orders=null!;
+    readonly Label[] _stamps=new Label[Stages.Length];
 
     public override void _Ready()
     {
-        _orders = GetNode<VBoxContainer>("%Orders");
-        _heading = GetNode<Label>("%Heading");
-        _dispatch = GetNode<Label>("%Dispatch");
-        var bar = GetNode<HBoxContainer>("%Stages");
-        var font = _heading.GetThemeFont("font");
-        for (var i = 0; i < _stamps.Length; i++)
+        _chart=GetNode<VoyageChart>("%Chart");
+        _kicker=GetNode<Label>("%Kicker");_heading=GetNode<Label>("%Heading");
+        _dispatch=GetNode<Label>("%Dispatch");_status=GetNode<Label>("%Status");
+        _detail=GetNode<VBoxContainer>("%Detail");_orders=GetNode<HBoxContainer>("%Orders");
+        GetNode<PanelContainer>("%Paper").AddThemeStyleboxOverride("panel",Box(Paper,Stroke,1,3,0,0));
+        _kicker.AddThemeColorOverride("font_color",Red);
+        _heading.AddThemeColorOverride("font_color",DarkInk);
+        _dispatch.AddThemeColorOverride("font_color",QuietInk);
+        var bar=GetNode<HBoxContainer>("%Stages");
+        for(int i=0;i<_stamps.Length;i++)
         {
-            var label = new Label { Text = $"{i + 1:D2}  {Captions[i]}", HorizontalAlignment = HorizontalAlignment.Center,
-                SizeFlagsHorizontal = SizeFlags.ExpandFill };
-            label.AddThemeFontOverride("font", font);
-            label.AddThemeFontSizeOverride("font_size", 15);
-            bar.AddChild(label);
-            _stamps[i] = label;
+            var stamp=Words($"{i+1:D2}   {Captions[i]}",14,Pale);
+            stamp.HorizontalAlignment=HorizontalAlignment.Center;
+            stamp.SizeFlagsHorizontal=SizeFlags.ExpandFill;
+            stamp.CustomMinimumSize=new Vector2(0,30);
+            stamp.VerticalAlignment=VerticalAlignment.Center;
+            bar.AddChild(stamp);_stamps[i]=stamp;
         }
-        try { Restart(); }
-        catch (Exception e)
-        {
-            SetMeta("stage_id", "error");
-            _heading.Text = "無法開啟航海簿";
-            _dispatch.Text = $"請確認遊戲資料與版本。\n{e.Message}";
-            GD.PushError(e.ToString());
-        }
+        ShowTitle();
     }
 
-    private void Restart()
+    static Label Words(string text,int size,Color color)
     {
-        _trip = new FirstVoyage(WorldResources.DefaultJson());
-        Refresh();
+        var l=new Label { Text=text,AutowrapMode=TextServer.AutowrapMode.WordSmart,MouseFilter=MouseFilterEnum.Ignore };
+        l.AddThemeFontSizeOverride("font_size",size);l.AddThemeColorOverride("font_color",color);
+        return l;
     }
-
-    private void Refresh()
+    static StyleBoxFlat Box(Color fill,Color outline,int width,int corners,float insetX,float insetY)
     {
-        _heading.Text = _trip.Title;
-        _dispatch.Text = _trip.Summary;
-        ((ScrollContainer)_dispatch.GetParent()).ScrollVertical = 0;
-        SetMeta("stage_id", _trip.StageId);
-        SetMeta("finished", _trip.Finished);
-        var stage = Array.IndexOf(Stages, _trip.StageId);
-        for (var i = 0; i < _stamps.Length; i++)
-            _stamps[i].AddThemeColorOverride("font_color", i == stage ? new Color("#ffcc7a") :
-                i < stage ? new Color("#8dd4c0") : new Color("#94a4a7"));
-
-        foreach (var old in _orders.GetChildren())
+        var style=new StyleBoxFlat { BgColor=fill,BorderColor=outline,BorderWidthTop=width,BorderWidthBottom=width,
+            BorderWidthLeft=width,BorderWidthRight=width,CornerRadiusTopLeft=corners,CornerRadiusTopRight=corners,
+            CornerRadiusBottomLeft=corners,CornerRadiusBottomRight=corners,ContentMarginLeft=insetX,ContentMarginRight=insetX,
+            ContentMarginTop=insetY,ContentMarginBottom=insetY };
+        return style;
+    }
+    static string Money(long cents)=>(cents/100m).ToString("0.00",CultureInfo.InvariantCulture);
+    static string Source(string id)=>id switch
+    {
+        "coast1"=>"一號信船", "coast2"=>"二號信船", "coast3"=>"沿岸商船", "coast4"=>"回航信船",
+        "ink"=>"墨澗信局", "coral"=>"珊枝商號", "brass"=>"銅汀行",
+        "manila"=>"馬尼拉港", "tayouan"=>"大員港", "yuegang"=>"月港", _=>id
+    };
+    static void Clear(Node parent)
+    {
+        foreach(var child in parent.GetChildren()){parent.RemoveChild(child);child.QueueFree();}
+    }
+    void MarkSteps(int current)
+    {
+        for(int i=0;i<_stamps.Length;i++)
         {
-            _orders.RemoveChild(old);
-            old.QueueFree();
+            _stamps[i].AddThemeColorOverride("font_color",i==current?White:i<current?Brass:Pale);
+            _stamps[i].AddThemeStyleboxOverride("normal",Box(i==current?RedDark:Night,i==current?Red:Pale,
+                i==current?1:0,2,0,0));
         }
-        var actions = _trip.Finished ? new[] { "重開首航" } : _trip.Actions;
-        for (var i = 0; i < actions.Length; i++)
+    }
+    void ShowTitle()
+    {
+        _trip=null;Clear(_detail);MarkSteps(-1);
+        SetMeta("stage_id","title");SetMeta("finished",false);SetMeta("arrived","");
+        SetMeta("cash_cents",-1);SetMeta("cargo_units",0);SetMeta("day",-1);SetMeta("supplies",-1);
+        _chart.ShowRoute("title","");
+        _kicker.Text="月港信局    ／    一封海上來信";
+        _heading.Text="信局首航";
+        _heading.AddThemeFontSizeOverride("font_size",56);
+        _dispatch.Text="把這批生絲賣出去。";
+        _dispatch.AddThemeFontSizeOverride("font_size",23);
+        _detail.AddChild(Words("信船帶來的行情不一定新。讀報、裝貨、出海；途中再決定，要到大員先收錢，還是照原計畫去馬尼拉。",19,DarkInk));
+        _detail.AddChild(Words("一趟完整試航，結算後可以重玩另一條路。",16,QuietInk));
+        _status.Text="月港出發　｜　生絲試航";
+        SetActions(["開始首航"],StartVoyage);
+    }
+    void StartVoyage(int _)
+    {
+        try { _trip=new FirstVoyage(WorldResources.DefaultJson());Refresh(); }
+        catch(Exception e){ShowFailure(e);}
+    }
+    void ShowFailure(Exception e)
+    {
+        _trip=null;SetMeta("stage_id","error");SetMeta("finished",false);
+        Clear(_detail); _heading.Text="無法開啟航海簿"; _dispatch.Text=$"請確認遊戲資料與版本。\n{e.Message}";
+        SetActions(["回標題"],_=>ShowTitle());GD.PushError(e.ToString());
+    }
+    void Click(int choice)
+    {
+        if(_trip is null)return;
+        if(_trip.Finished){ShowTitle();return;}
+        try { _trip.Choose(choice);Refresh(); }
+        catch(Exception e){ShowFailure(e);}
+    }
+    void Refresh()
+    {
+        var trip=_trip??throw new InvalidOperationException("尚未開始首航");
+        var d=trip.Dashboard;var stage=trip.StageId;
+        SetMeta("stage_id",stage);SetMeta("finished",trip.Finished);SetMeta("arrived",trip.ArrivalPortId);
+        SetMeta("cash_cents",d.CashCents);SetMeta("cargo_units",d.CargoUnits);SetMeta("day",d.Day);SetMeta("supplies",d.Supplies);
+        _chart.ShowRoute(stage,trip.ArrivalPortId);
+        var step=Array.IndexOf(Stages,stage);
+        MarkSteps(step);
+        _kicker.Text=$"{d.Year} 年  ·  第 {d.Day} 日     ／     {Captions[step]}";
+        _heading.Text=trip.Title;_heading.AddThemeFontSizeOverride("font_size",30);
+        _dispatch.Text=trip.Summary;_dispatch.AddThemeFontSizeOverride("font_size",17);
+        _status.Text=$"現金 {Money(d.CashCents)}   ｜   生絲 {d.CargoUnits} 件   ｜   補給 {d.Supplies} 日";
+        Clear(_detail);
+        switch(stage)
         {
-            int choice = i;
-            var button = new Button { Name = $"Action{i}", Text = actions[i], CustomMinimumSize = new Vector2(0, 42),
-                FocusMode = FocusModeEnum.All, MouseDefaultCursorShape = CursorShape.PointingHand };
-            button.AddThemeFontOverride("font", _heading.GetThemeFont("font"));
-            button.AddThemeFontSizeOverride("font_size", 17);
-            button.Pressed += () => { if (_trip.Finished) Restart(); else { _trip.Choose(choice); Refresh(); } };
-            _orders.AddChild(button);
-            if (i == 0) button.GrabFocus();
+            case "quotes":
+                _detail.AddChild(Words("先看報價是第幾天的，再想離靠岸還有多遠。",16,Red));break;
+            case "cargo":
+                _detail.AddChild(Words($"空艙 {d.FreeCapacity} 件   ／   可用現金 {Money(d.CashCents)}",18,DarkInk));break;
+            case "departure":
+                if(trip.DepartureEstimate is {} t)
+                {
+                    Row("進貨實付",Money(trip.PurchaseCents));Row("按舊價估售",Money(t.ExpectedSale));
+                    Row("預估補給",Money(t.SailingCost));Row("出港預估淨利",Money(t.NetCents),true);
+                    Row($"第 {t.QuoteDay} 日行情",Source(t.Source));
+                }
+                break;
+            case "encounter":
+                _detail.AddChild(Words("海圖的朱紅標記是信船交會處（示意）。",17,Red));
+                break;
+            case "reroute":
+                var cards=new HBoxContainer { Name="Comparison" };
+                cards.AddThemeConstantOverride("separation",8);_detail.AddChild(cards);
+                var routes=trip.RouteReports();
+                foreach(var port in new[]{"tayouan","manila"})
+                    AddCard(cards,Array.Find(routes,report=>report.PortId==port),port,d.Day);
+                _detail.AddChild(Words("以同一批貨重算全航程淨利；到港後還要按實價交易。",14,QuietInk));
+                break;
+            case "arrival":
+                _detail.AddChild(Words($"待出貨：生絲 {d.CargoUnits} 件",18,Red));break;
+            case "settlement":
+                if(trip.Settlement is {} r)
+                {
+                    Row($"到港 · {r.PortName}",$"{r.Days} 日／{r.Units} 件");
+                    Row("貨款實收",$"+{Money(r.SalesCents)}");
+                    Row("進貨實付",$"−{Money(r.PurchaseCents)}");
+                    Row("補給耗用",$"−{Money(r.SupplyCents)}");
+                    Row("全航實際淨利",Money(r.NetCents),true);
+                    Row("原出港估算／選線時估算",$"{Money(r.OriginalForecastCents)} ／ {Money(r.ChosenForecastCents)}");
+                }
+                break;
         }
+        SetActions(trip.Finished?["再玩一趟"]:trip.Actions,Click);
+    }
+    void Row(string label,string value,bool accent=false)
+    {
+        Color color=accent?Red:DarkInk;
+        var row=new HBoxContainer();_detail.AddChild(row);
+        var head=Words(label,accent?19:16,color);
+        head.SizeFlagsHorizontal=SizeFlags.ExpandFill;row.AddChild(head);
+        var data=Words(value,accent?20:16,color);data.AutowrapMode=TextServer.AutowrapMode.Off;
+        data.HorizontalAlignment=HorizontalAlignment.Right;row.AddChild(data);
+    }
+    static void AddCard(HBoxContainer cards,RouteReport? route,string port,int today)
+    {
+        bool near=port=="tayouan";
+        var card=new PanelContainer { Name=near?"TaiouanCard":"ManilaCard",SizeFlagsHorizontal=SizeFlags.ExpandFill };
+        card.AddThemeStyleboxOverride("panel",Box(near?new Color("#f0d9af"):new Color("#fbefd4"),Stroke,1,3,12,9));
+        cards.AddChild(card);
+        var content=new VBoxContainer();content.AddThemeConstantOverride("separation",2);card.AddChild(content);
+        content.AddChild(Words(near?"大員  ·  改往近港":"馬尼拉  ·  原定遠港",18,near?Red:DarkInk));
+        if(route is null)
+        {
+            content.AddChild(Words("尚無船送來報價",15,QuietInk));
+            return;
+        }
+        string price=Money(route.BidCents)+"／件";
+        if(route.DepartureBidCents is int old) price=$"{Money(old)} → {Money(route.BidCents)}／件";
+        var bid=Words(price,21,near?DarkInk:Red);bid.Name="RouteBid";content.AddChild(bid);
+        var evidence=Words($"第 {route.QuoteDay} 日 · {today-route.QuoteDay} 天前\n由{Source(route.Source)}帶來",14,QuietInk);
+        evidence.Name="QuoteEvidence";content.AddChild(evidence);
+        content.AddChild(Words($"尚需 {route.DaysLeft} 日 · 補給 {Money(route.SuppliesLeftCents)}",14,DarkInk));
+        content.AddChild(Words($"估計本航淨利 {Money(route.IndicativeNetCents)}",15,DarkInk));
+    }
+    void SetActions(string[] labels,Action<int> action)
+    {
+        Clear(_orders);
+        var buttons=new Button[labels.Length];
+        for(int i=0;i<labels.Length;i++)
+        {
+            int index=i;
+            bool primary=i==0;
+            var b=new Button { Name=$"Action{i}",Text=labels[i],CustomMinimumSize=new Vector2(0,46),
+                SizeFlagsHorizontal=SizeFlags.ExpandFill,FocusMode=FocusModeEnum.All,MouseDefaultCursorShape=CursorShape.PointingHand };
+            b.AddThemeFontSizeOverride("font_size",17);
+            b.AddThemeStyleboxOverride("normal",Box(primary?RedDark:Paper,primary?Red:Stroke,1,3,9,3));
+            b.AddThemeStyleboxOverride("hover",Box(primary?Red:new Color("#faeed1"),Red,2,3,9,3));
+            b.AddThemeStyleboxOverride("pressed",Box(Red,RedDark,1,3,9,3));
+            b.AddThemeStyleboxOverride("focus",Box(Colors.Transparent,new Color("#b76632"),3,5,0,0));
+            b.AddThemeColorOverride("font_color",primary?White:DarkInk);
+            b.AddThemeColorOverride("font_hover_color",primary?White:DarkInk);
+            b.AddThemeColorOverride("font_focus_color",primary?White:DarkInk);
+            b.AddThemeColorOverride("font_pressed_color",White);
+            b.Pressed+=()=>action(index);
+            _orders.AddChild(b);buttons[i]=b;
+        }
+        for(int i=0;i<buttons.Length;i++)
+        {
+            var here=buttons[i];
+            var next=here.GetPathTo(buttons[(i+1)%buttons.Length]);
+            var previous=here.GetPathTo(buttons[(i+buttons.Length-1)%buttons.Length]);
+            here.FocusNeighborRight=next;here.FocusNext=next;
+            here.FocusNeighborLeft=previous;here.FocusPrevious=previous;
+        }
+        if(buttons.Length>0)buttons[0].GrabFocus();
     }
 }
