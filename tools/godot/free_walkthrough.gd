@@ -677,9 +677,11 @@ func _test_optional_survey() -> bool:
 	until=Time.get_ticks_msec()+12000
 	while free.get_meta("port","")=="" and Time.get_ticks_msec()<until:
 		await process_frame
-		if bool(free.get_meta("paused",false)):
-			if not await _do("PauseButton"):
-				return false
+		# Arrival may happen during this frame and intentionally disables Resume.
+		if free.get_meta("port","")!="" or not bool(free.get_meta("paused",false)):
+			continue
+		if not await _do("PauseButton"):
+			return false
 	if free.get_meta("port","")!="tayouan" or int(free.get_meta("survey_count",0))!=1:
 		_fail("海圖新印記應保留到大員，不得強制重複")
 		return false
