@@ -51,9 +51,13 @@ public sealed partial class FreeVoyage
         Missed=notedExpiry.Order(StringComparer.Ordinal).ToArray(), DockPapers=dockPapers, Courier=courierBook
     },DockJson));
 
-    private string CurrentDockDigest()=>linJoinedDay is int day
-        ?DockHash(BaseDockDigest()+":lin:"+day.ToString(System.Globalization.CultureInfo.InvariantCulture))
-        :BaseDockDigest();
+    private string CurrentDockDigest()
+    {
+        string digest=linJoinedDay is int day
+            ?DockHash(BaseDockDigest()+":lin:"+day.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            :BaseDockDigest();
+        return tideBook.Prepared?DockHash(digest+":tide:"+JsonSerializer.Serialize(tideBook,DockJson)):digest;
+    }
 
     public static bool HasDockSave(string root)=>File.Exists(DockPath(root));
 
@@ -115,6 +119,10 @@ public sealed partial class FreeVoyage
                 case "deliver":result.DeliverOffer();break;
                 case "courier-letter":result.CourierLetterAction(step.Target);break;
                 case "crew":if(!result.RecruitLin())throw BadDock("夥伴上船時機不符");break;
+                case "tide-watch":
+                    bool planned=step.Target=="prepare"?result.PrepareTideWatch():result.FinishTideWatch(step.Target);
+                    if(!planned)throw BadDock("霧潮操船時機不符");
+                    break;
                 case "hall":result.UpgradeHall();break;
             }
         }
@@ -153,6 +161,7 @@ public sealed partial class FreeVoyage
             "courier-letter"=>step.Quantity==0&&ValidCourierAction(step.Target),
             "crew"=>step.Quantity==0&&step.Target=="lin",
             "hall"=>step.Quantity==0&&step.Target.Length==0,
+            "tide-watch"=>step.Quantity==0&&step.Target is ("prepare" or "direct" or "shelter"),
             _=>false
         };
     }

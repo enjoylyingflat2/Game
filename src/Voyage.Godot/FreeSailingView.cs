@@ -165,7 +165,7 @@ public partial class FreeSailingView : Control
             if(refillNeed>0&&!refillRoute.Disabled)Command(()=>Game.Refill(refillNeed));
         });
         journal=Col(rail);Line(journal,"航簿",21,Gold);
-        AddDockSaveControls();AddCourierJournalControls();
+        AddDockSaveControls();AddCourierJournalControls();AddTideJournalControls();
         log=Line(journal,"",15,Ivory);log.Name="HarborLog";
         market=Col(rail);Line(market,"交易所",21,Gold);
         goods=Act(market,"GoodSelector","",()=>OpenPicker(false));
@@ -258,6 +258,7 @@ public partial class FreeSailingView : Control
         Act(bottom,"JournalTab","航簿 [L]",()=>Page("journal"));
         picker=new CargoPickerOverlay{Name="CargoPickerOverlay"};AddChild(picker);
         port=Game.Status.Port;if(YuegangHarborView.Supports(port))landing.Present(port,false);
+        AddTideOverlay(middle);
         SetMeta("mode","free");ShowEvent();Refresh();
         if(landing.ArtLoaded)GD.Print("VOYAGE_YUEGANG_ART_READY");
         if(chart.ArtLoaded)GD.Print("VOYAGE_SEA_ART_READY");
@@ -352,6 +353,10 @@ public partial class FreeSailingView : Control
             if(YuegangHarborView.Supports(port)){landing.Present(port,true);detailsOpen=false;}
             else {landing.Hide();detailsOpen=true;}
         }
+        else if(e.Kind=="tide-event")
+        {
+            paused=true;picker.Close();seaNotice.Dismiss();notice.Text="霧潮 · 等候決定";
+        }
         else if(e.Kind=="encounter"&&Game.LastEncounter is {} contact)
         {
             recentCrossing=contact;crossingDay=e.Day;
@@ -388,7 +393,7 @@ public partial class FreeSailingView : Control
 
     void ResumeSailing()
     {
-        if(!Game.AtSea)return;
+        if(!Game.AtSea||Game.TideChoice!=null)return;
         paused=false;seaNotice.Dismiss();Refresh();
     }
     void ToggleSailing()
@@ -462,7 +467,7 @@ public partial class FreeSailingView : Control
         enterHarbor.Visible=composed&&!inHarbor;
         if(enterHarbor.Visible)enterHarbor.Text="入"+Game.PortName(s.Port)+" [H]";
         if(tavern.Visible)RefreshTavern();
-        RefreshDockSave(dock);RefreshCourier();
+        RefreshDockSave(dock);RefreshCourier();RefreshTide();
         if(pantry.Visible)
         {
             pantryTitle.Text=Game.PortName(s.Port)+"補給碼頭";
@@ -482,14 +487,14 @@ public partial class FreeSailingView : Control
         chart.Selected=port;UpdateShips();
         clock.Text=s.Date.Replace(" 年 ",".").Replace(" 月 ",".").Replace(" 日","")+$"  ·  {s.Season}";
         account.Text=$"銀 {Money(s.Cash)}     貨 {s.Cargo}/{s.Capacity}     糧 {s.Supplies} 日";
-        pause.Disabled=dock;pause.Text=paused?"續航":"暫停";speedButton.Text=$"×{speed} [F]";
+        pause.Disabled=dock||Game.TideChoice!=null;pause.Text=paused?"續航":"暫停";speedButton.Text=$"×{speed} [F]";
         routeStatus.Text=dock?"泊於 "+Game.PortName(s.Port):"航向 "+Game.PortName(s.Destination)+$"　餘 {s.Remaining} 日";
         var place=Game.Ports.First(p=>p.Id==port);bool same=dock&&s.Port==port;
         int eta=same?0:Game.DaysTo(port);
         string detail=same?"特產 "+place.Specialty:s.Supplies>=eta
             ?$"預計到港餘糧 {s.Supplies-eta} 日":$"尚缺船糧 {eta-s.Supplies} 日";
         course.Text=place.Name+(same?"　／　停泊":$"　／　約 {eta} 日")+System.Environment.NewLine+detail;
-        sail.Text=dock?"起錨前往 "+place.Name:"改航 "+place.Name;sail.Disabled=same||(!dock&&s.Destination==port);
+        sail.Text=dock?"起錨前往 "+place.Name:"改航 "+place.Name;sail.Disabled=Game.TideChoice!=null||same||(!dock&&s.Destination==port);
         wait.Disabled=supply.Disabled=!dock;
         int targetSupply=Math.Min(120,eta+5);
         refillNeed=dock&&!same&&eta<=120?Math.Max(0,targetSupply-s.Supplies):0;
@@ -678,6 +683,7 @@ public partial class FreeSailingView : Control
     public override void _Input(InputEvent e)
     {
         if(e is not InputEventKey {Pressed:true,Echo:false} k)return;
+        if(Game.TideChoice!=null){GetViewport().SetInputAsHandled();return;}
         if(picker.Visible)
         {
             if(k.Keycode==Key.Escape){picker.Close();GetViewport().SetInputAsHandled();}

@@ -354,6 +354,7 @@ public sealed partial class FreeVoyage
 
     public void Tick()
     {
+        if(TideChoice!=null)return;
         RememberDockStep("tick");
         var before=world.Observe(Player);
         var count=world.Meetings.Count;
@@ -376,6 +377,7 @@ public sealed partial class FreeVoyage
         var fresh=DiscoverAtPort();
         if(LastEncounter is {} meeting)Note("encounter",CrossingReport(meeting));
         else if(missed!=""||fresh.Length>0)Note("offer-news",missed+BoardNews(fresh));
+        MaybeTideWatch();
     }
 
     private FreeEncounterHint ClassifyCrossing(View before,View after,HashSet<string> contacts,BuyerOffer[] sheets)

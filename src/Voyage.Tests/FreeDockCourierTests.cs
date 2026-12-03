@@ -124,4 +124,71 @@ public sealed class FreeDockCourierTests:IDisposable
         Assert.False(restored.LinCanBoard);
         Assert.Equal(v.LinRoute("deerskin"),restored.LinRoute("deerskin"));
     }
+
+    [Theory]
+    [InlineData("direct")]
+    [InlineData("shelter")]
+    public void TideChoiceFreezesChangesRealShipAndPersistsExactlyOnce(string choice)
+    {
+        var v=Home(0);
+        Assert.False(v.PrepareTideWatch());
+        Assert.True(v.CourierLetterAction("accept"));
+        Sail(v,"tayouan");
+        Assert.True(v.CourierLetterAction("deliver"));
+        Sail(v,"yuegang");
+        Assert.True(v.CourierLetterAction("return"));
+        Sail(v,"tayouan");
+        Assert.True(v.RecruitLin());
+        Assert.False(v.CanPrepareTide);
+        Assert.True(v.Buy("deerskin",3).Ok);
+        Assert.True(v.Refill(80-v.Status.Supplies).Ok);
+        Assert.True(v.PrepareTideWatch());
+        Assert.False(v.PrepareTideWatch());
+        v=SaveAndResume(v);
+        Assert.Equal("prepared",v.TidePhase);
+        Assert.True(v.SetCourse("nagasaki").Ok);
+        for(int i=0;i<35&&v.AtSea&&v.TideChoice==null;i++)v.Tick();
+        var scene=Assert.IsType<FreeTideIncident>(v.TideChoice);
+        var before=v.Status;
+        Assert.Equal("nagasaki",scene.Course);
+        Assert.Equal("deerskin",scene.WetGood);
+        Assert.True(scene.ShelterDays<=before.Supplies);
+        Assert.True(scene.ShelterDays+scene.OnwardDays>scene.DirectDays);
+        v.Tick();
+        Assert.False(v.SetCourse(scene.Shelter).Ok);
+        Assert.False(v.FinishTideWatch("invalid"));
+        Assert.Equal(before,v.Status);
+        Assert.Throws<InvalidOperationException>(()=>v.SaveAtDock(root));
+        Assert.True(v.FinishTideWatch(choice));
+        Assert.False(v.FinishTideWatch(choice));
+        Assert.Equal(before.Day,v.Status.Day);
+        Assert.Equal(before.Cash,v.Status.Cash);
+        Assert.Equal(before.Supplies,v.Status.Supplies);
+        bool direct=choice=="direct";
+        Assert.Equal(direct?scene.Course:scene.Shelter,v.Status.Destination);
+        Assert.Equal(direct?scene.DirectDays:scene.ShelterDays,v.Status.Remaining);
+        Assert.Equal(direct?2:3,v.Manifest().Single(x=>x.Id=="deerskin").Held);
+        for(int i=0;i<40&&v.AtSea;i++){v.Tick();Assert.Null(v.TideChoice);}
+        Assert.False(v.AtSea);
+        Assert.Equal(choice,SaveAndResume(v).TidePhase);
+        Assert.False(v.PrepareTideWatch());
+    }
+
+    [Fact]
+    public void TideIsOptInEvenForLoadedShipWithLinOnLongRoute()
+    {
+        var v=Home(0);
+        Assert.True(v.CourierLetterAction("accept"));
+        Sail(v,"tayouan");
+        Assert.True(v.CourierLetterAction("deliver"));
+        Sail(v,"yuegang");
+        Assert.True(v.CourierLetterAction("return"));
+        Sail(v,"tayouan");
+        Assert.True(v.RecruitLin());
+        Assert.True(v.Buy("deerskin",3).Ok);
+        Sail(v,"nagasaki");
+        Assert.Null(v.TideChoice);
+        Assert.Equal("",v.TidePhase);
+        Assert.Equal(3,v.Status.Cargo);
+    }
 }
