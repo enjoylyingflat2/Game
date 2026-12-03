@@ -24,6 +24,9 @@ if grep -E "(ERROR):.*(focus_entered|tree_exited)|^SCRIPT ERROR:" "$log"; then
   exit 1
 fi
 grep -Fxq 'YUEGANG_LANDING_OK' "$log"
+grep -Fxq 'YUEGANG_INDOOR_OK' "$log"
+grep -Fxq 'TAYOUAN_LANDING_OK' "$log"
+grep -Eq '^FREE_BERTH_NOTE_(EMPTY|MARK [a-z]+)$' "$log"
 grep -Fxq 'YUEGANG_ARRIVAL_OK' "$log"
 grep -Fxq 'FREE_OFFER_PICK_OK' "$log"
 grep -Fxq 'FREE_CHART_INTERACTIONS_OK' "$log"

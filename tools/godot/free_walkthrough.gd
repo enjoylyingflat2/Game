@@ -281,10 +281,71 @@ func _yuegang_landing() -> bool:
 		return false
 	return true
 
+func _read_berth_note(day: int, cash: int) -> bool:
+	if not await _do("BerthNotes"):
+		return false
+	var note := free.find_child("BerthNote",true,false) as Label
+	if not bool(free.get_meta("rival_note_visible",false)) or not note or not note.is_visible_in_tree():
+		_fail("酒館沒有打開離港紙條")
+		return false
+	if int(free.get_meta("rival_note_count",-1))==0:
+		var unavailable := _button("MarkRivalBerth")
+		if not note.text.contains("沒見到") or (unavailable and unavailable.is_visible_in_tree() and not unavailable.disabled):
+			_fail("沒有競商消息時，不得製造可標記的紙條")
+			return false
+		print("FREE_BERTH_NOTE_EMPTY")
+	else:
+		var port := str(free.get_meta("rival_note_port",""))
+		if port in ["","yuegang"] or not note.text.contains("可能改道") or not await _do("MarkRivalBerth"):
+			_fail("離港紙條沒有可用的當時意向")
+			return false
+		if free.get_meta("selected_port","")!=port or bool(free.get_meta("harbor_landing",true)):
+			_fail("紙條應在海圖標記其實際記錄港口")
+			return false
+		print("FREE_BERTH_NOTE_MARK ",port)
+		if not await _do("YuegangEnterHarbor") or not await _do("YuegangTavern"):
+			return false
+	if int(free.get_meta("day",-1))!=day or int(free.get_meta("cash_cents",-1))!=cash or free.get_meta("destination","missing")!="":
+		_fail("閱讀或標記離港紙條不應耗時、付錢或出航")
+		return false
+	return true
+
+func _tayouan_landing() -> bool:
+	if not bool(free.get_meta("harbor_landing",false)) or free.get_meta("harbor_port","")!="tayouan" or not bool(free.get_meta("harbor_art_ready",false)):
+		_fail("實際抵達大員應打開大員水彩港景")
+		return false
+	if not await _shot("03-大員"):
+		return false
+	if not await _do("TayouanSupplies"):
+		return false
+	var refill := _button("YuegangBuySupplies")
+	if not refill or not refill.is_visible_in_tree():
+		_fail("大員碼頭沒有打開真正的補給欄")
+		return false
+	if not await _do("TayouanTavern"):
+		return false
+	var clue := _button("TavernSilk")
+	if not clue or not clue.is_visible_in_tree() or bool(free.get_meta("indoor_tavern",false)):
+		_fail("大員酒館應打開實際線索欄，不應進入月港室內")
+		return false
+	if not await _do("TayouanMarket"):
+		return false
+	var buy := _button("BuyOne")
+	if not buy or not buy.is_visible_in_tree():
+		_fail("大員交易所沒有打開實際市場")
+		return false
+	print("TAYOUAN_LANDING_OK")
+	return true
+
 func _yuegang_tavern() -> bool:
 	var cash := int(free.get_meta("cash_cents",0))
 	var day := int(free.get_meta("day",-1))
-	if not await _do("YuegangTavern") or not await _do("TavernHold"):
+	if not await _do("YuegangTavern"):
+		return false
+	if not bool(free.get_meta("indoor_tavern",false)) or not bool(free.get_meta("harbor_tavern_art_ready",false)) or not bool(free.get_meta("keeper_art_ready",false)):
+		_fail("月港望潮酒館應同時顯示真正的室內與掌櫃肖像")
+		return false
+	if not await _do("TavernBackToDock") or bool(free.get_meta("indoor_tavern",true)) or not await _do("YuegangTavern") or not await _do("TavernHold"):
 		return false
 	if not str(free.get_meta("tavern_good","")) in ["silk","porcelain"]:
 		_fail("酒館沒有依目前貨艙顯示貨物線索")
@@ -300,6 +361,9 @@ func _yuegang_tavern() -> bool:
 		_fail("酒館商情日期與來源不完整")
 		return false
 	if not await _shot("01b-月港酒館"):
+		return false
+	print("YUEGANG_INDOOR_OK")
+	if not await _read_berth_note(day,cash):
 		return false
 	var mark := _button("TavernMarkPort")
 	if mark and mark.is_visible_in_tree() and not mark.disabled:
@@ -568,10 +632,7 @@ func _run() -> void:
 	if arrival_day<=start_day or free.get_meta("event_kind","")!="arrival":
 		_fail("到港日期或自動暫停事件錯誤")
 		return
-	if bool(free.get_meta("harbor_landing",false)):
-		_fail("大員不應打開月港港景")
-		return
-	if not await _shot("03-大員"):
+	if not await _tayouan_landing():
 		return
 	if not await _do("MarketTab"):
 		return
@@ -622,6 +683,9 @@ func _run() -> void:
 	if not await _fulfill_offer("silk","tayouan",4,"05-生絲船單"):
 		return
 	if not await _fulfill_offer("sugar","manila",5,"06-蔗糖船單"):
+		return
+	if bool(free.get_meta("harbor_landing",false)):
+		_fail("馬尼拉尚無港景，靠港應保留海圖")
 		return
 	if not await _do("HarborTab") or not await _do("Port_yuegang") or not await _do("SailButton"):
 		return
