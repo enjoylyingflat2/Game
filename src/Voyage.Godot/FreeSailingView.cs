@@ -127,10 +127,10 @@ public partial class FreeSailingView : Control
         seaNotice.Size=new Vector2(394,80);
         feedback=new VoyageFeel{Name="VoyageFeel"};
         middle.AddChild(feedback);
-        feedback.AnchorLeft=feedback.AnchorRight=.5f;
-        feedback.AnchorTop=feedback.AnchorBottom=1;
-        feedback.OffsetLeft=-149;feedback.OffsetRight=149;
-        feedback.OffsetTop=-87;feedback.OffsetBottom=-23;
+        feedback.AnchorLeft=feedback.AnchorRight=.46f;
+        feedback.AnchorTop=feedback.AnchorBottom=0;
+        feedback.OffsetLeft=-135;feedback.OffsetRight=135;
+        feedback.OffsetTop=10;feedback.OffsetBottom=67;
         feedback.BindSoundToggle(soundToggle);
         var inside=Col(drawer);
         var nav=Row(inside);
