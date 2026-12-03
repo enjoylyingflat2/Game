@@ -19,6 +19,11 @@ public sealed partial class World
     readonly List<ReplayFrame> frames=new();
     readonly bool recording;
     public World(Catalog catalog,int seed,bool recordReplay=false)
+        : this(catalog,seed,recordReplay,[]) {}
+
+    // Demo charters are separate accounts, not free modifiers to stock or prices.
+    // The persistent/simulation world keeps its ordinary roster by default.
+    internal World(Catalog catalog,int seed,bool recordReplay,IReadOnlyList<DemoCharter> charters)
     {
         this.catalog=catalog; ports=catalog.Ports.ToDictionary(p=>p.Id); goods=catalog.Goods.ToDictionary(g=>g.Id);
         recording=recordReplay; State=new WorldState{Seed=seed};
@@ -35,6 +40,7 @@ public sealed partial class World
         foreach(var company in catalog.Companies) Ship(company.Id,company.Home,1,20000);
         Ship("coast1","manila",0,11000); Ship("coast2","tayouan",0,11000);
         Ship("coast3",catalog.Ports[^1].Id,0,11000); Ship("coast4","manila",0,11000);
+        foreach(var charter in charters) Ship(charter.Id,charter.Home,1,charter.CashCents);
         Actors=Array.AsReadOnly(State.Ships.Keys.ToArray());
         foreach(var port in catalog.Ports) TakeSnapshot(port.Id);
         foreach(var (id,ship) in State.Ships) DockExchange(id,ship);

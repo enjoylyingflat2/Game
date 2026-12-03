@@ -14,6 +14,7 @@ public partial class FirstVoyageView : Control
         Stroke=new("#c9b58b"), Red=new("#8e392d"), RedDark=new("#612921"), White=new("#fff2d1"),
         Brass=new("#f3c981"), Pale=new("#cbd5c6"), Night=new("#132e3a");
     FirstVoyage? _trip;
+    FirstVoyageRound _round=FirstVoyageRound.Opening;
     VoyageChart _chart=null!;
     Label _kicker=null!,_heading=null!,_dispatch=null!,_status=null!;
     VBoxContainer _detail=null!;
@@ -40,7 +41,13 @@ public partial class FirstVoyageView : Control
             stamp.VerticalAlignment=VerticalAlignment.Center;
             bar.AddChild(stamp);_stamps[i]=stamp;
         }
-        ShowTitle();
+        try
+        {
+            _round=FirstVoyageRound.ParseArguments(OS.GetCmdlineUserArgs());
+            ShowTitle();
+            GD.Print("VOYAGE_DEMO_TITLE_READY");
+        }
+        catch(Exception e){ShowFailure(e);}
     }
 
     static Label Words(string text,int size,Color color)
@@ -82,6 +89,7 @@ public partial class FirstVoyageView : Control
         _trip=null;Clear(_detail);MarkSteps(-1);
         SetMeta("stage_id","title");SetMeta("finished",false);SetMeta("arrived","");
         SetMeta("cash_cents",-1);SetMeta("cargo_units",0);SetMeta("day",-1);SetMeta("supplies",-1);
+        SetMeta("round_key",_round.Key);SetMeta("round_seed",_round.Seed);SetMeta("net_cents",0);
         _chart.ShowRoute("title","");
         _kicker.Text="月港信局    ／    一封海上來信";
         _heading.Text="信局首航";
@@ -95,7 +103,7 @@ public partial class FirstVoyageView : Control
     }
     void StartVoyage(int _)
     {
-        try { _trip=new FirstVoyage(WorldResources.DefaultJson());Refresh(); }
+        try { _trip=new FirstVoyage(WorldResources.DefaultJson(),_round);Refresh(); }
         catch(Exception e){ShowFailure(e);}
     }
     void ShowFailure(Exception e)
@@ -107,7 +115,7 @@ public partial class FirstVoyageView : Control
     void Click(int choice)
     {
         if(_trip is null)return;
-        if(_trip.Finished){ShowTitle();return;}
+        if(_trip.Finished){_round=_round.Next();ShowTitle();return;}
         try { _trip.Choose(choice);Refresh(); }
         catch(Exception e){ShowFailure(e);}
     }
@@ -117,6 +125,7 @@ public partial class FirstVoyageView : Control
         var d=trip.Dashboard;var stage=trip.StageId;
         SetMeta("stage_id",stage);SetMeta("finished",trip.Finished);SetMeta("arrived",trip.ArrivalPortId);
         SetMeta("cash_cents",d.CashCents);SetMeta("cargo_units",d.CargoUnits);SetMeta("day",d.Day);SetMeta("supplies",d.Supplies);
+        SetMeta("net_cents",trip.Settlement?.NetCents??0);
         _chart.ShowRoute(stage,trip.ArrivalPortId);
         var step=Array.IndexOf(Stages,stage);
         MarkSteps(step);
@@ -161,6 +170,7 @@ public partial class FirstVoyageView : Control
                     Row("補給耗用",$"−{Money(r.SupplyCents)}");
                     Row("全航實際淨利",Money(r.NetCents),true);
                     Row("原出港估算／選線時估算",$"{Money(r.OriginalForecastCents)} ／ {Money(r.ChosenForecastCents)}");
+                    _status.Text=$"局號 {_round.Key}/{_round.Seed}   ｜   現金 {Money(d.CashCents)}";
                 }
                 break;
         }
