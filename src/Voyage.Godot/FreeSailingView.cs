@@ -180,6 +180,7 @@ public partial class FreeSailingView : Control
         reportMark=Act(reports,"MarkFreshReport","標記港口",()=>{
             if(markedReport is {} q&&q.Port!=Game.Status.Port)Select(q.Port);
         });
+        AddCrewReportControls();
         intel=Line(reports,"",15,Ivory);intel.Name="ReportCards";
         offers=Col(rail);
         var offerHeading=Row(offers);
@@ -221,6 +222,7 @@ public partial class FreeSailingView : Control
         });
 
         AddCourierTavernControls();
+        AddCrewTavernControls();
         pantry=Col(rail);pantryTitle=Line(pantry,"月港補給碼頭",20,Gold);
         pantryStock=Line(pantry,"",16,Ivory);
         pantryBuy=Act(pantry,"YuegangBuySupplies","裝五日份",()=>Command(()=>Game.Refill(5)));
@@ -507,6 +509,7 @@ public partial class FreeSailingView : Control
             reportMark.Text="標記 "+update.PortName;
         }
         else {freshReport.Hide();reportMark.Hide();}
+        RefreshCrew();
         var comparison=Game.CompareReports(reportGood,port);
         var focus=comparison.FirstOrDefault(x=>x.Focused);
         intel.Text=(comparison.Length==0?"尚無船傳報價。":"")+string.Join("\n\n",comparison.Select(q=>
