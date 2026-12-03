@@ -340,10 +340,16 @@ func _tayouan_landing() -> bool:
 	if not await _do("TayouanTavern"):
 		return false
 	var clue := _button("TavernSilk")
-	if not clue or not clue.is_visible_in_tree() or bool(free.get_meta("indoor_tavern",false)):
-		_fail("大員酒館應打開實際線索欄，不應進入月港室內")
+	if not clue or not clue.is_visible_in_tree() or clue.text!="談鹿皮":
+		_fail("大員酒館應有林淺的本地話題，而非月港的生絲")
 		return false
-	if not await _do("TayouanMarket"):
+	if not bool(free.get_meta("indoor_tavern",false)) or not bool(free.get_meta("harbor_tavern_art_ready",false)) or not bool(free.get_meta("keeper_art_ready",false)) or free.get_meta("tavern_room_port","")!="tayouan":
+		_fail("必須真的載入有林淺的大員專屬室內原畫")
+		return false
+	if not await _do("TavernSilk") or free.get_meta("tavern_good","")!="deerskin" or not await _shot("03b-大員室內"):
+		_fail("點本地話題需要顯示鹿皮；保留同場實機圖")
+		return false
+	if not await _do("TavernBackToDock") or bool(free.get_meta("indoor_tavern",true)) or not await _do("TayouanMarket"):
 		return false
 	var buy := _button("BuyOne")
 	if not buy or not buy.is_visible_in_tree():

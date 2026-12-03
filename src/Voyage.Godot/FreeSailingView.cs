@@ -34,7 +34,7 @@ public partial class FreeSailingView : Control
     YuegangHarborView landing=null!;
     Label portTitle=null!,tavernHeading=null!,tavernName=null!,tavernQuote=null!,pantryTitle=null!,pantryStock=null!;
     Label berthNote=null!;
-    Button enterHarbor=null!,markTavernPort=null!,pantryBuy=null!,berthToggle=null!,berthNext=null!,berthMark=null!;
+    Button enterHarbor=null!,markTavernPort=null!,tavernSpecialty=null!,pantryBuy=null!,berthToggle=null!,berthNext=null!,berthMark=null!;
     bool lookInHold=true,berthOpen;
     int berthIndex;
     FreeRivalDeparture? viewedBerth;
@@ -207,7 +207,7 @@ public partial class FreeSailingView : Control
         tavernName=Line(tavern,"",16,Ivory);
         var topics=Row(tavern);
         Act(topics,"TavernHold","看船上的貨",()=>{lookInHold=true;Refresh();});
-        Act(topics,"TavernSilk","談生絲",()=>{lookInHold=false;Refresh();});
+        tavernSpecialty=Act(topics,"TavernSilk","談生絲",()=>{lookInHold=false;Refresh();});
         tavernQuote=Line(tavern,"",15,Muted);tavernQuote.Name="TavernQuote";
         markTavernPort=Act(tavern,"TavernMarkPort","在海圖標港",()=>{
             if(advisedPort.Length>0)Select(advisedPort);
@@ -413,7 +413,7 @@ public partial class FreeSailingView : Control
         bool composed=YuegangHarborView.Supports(s.Port);
         if(!composed&&landing.Visible)landing.Hide();
         bool inHarbor=composed&&landing.Visible;
-        bool indoors=inHarbor&&s.Port=="yuegang"&&tab=="tavern";
+        bool indoors=inHarbor&&YuegangHarborView.SupportsTavern(s.Port)&&tab=="tavern";
         landing.ToggleRoom(indoors);
         if(!inHarbor&&(tab is "tavern" or "supplies"))tab="harbor";
         chart.Visible=!inHarbor;sail.Visible=!inHarbor;
@@ -437,6 +437,7 @@ public partial class FreeSailingView : Control
         SetMeta("harbor_landing",inHarbor);SetMeta("harbor_art_ready",landing.ArtLoaded);
         SetMeta("harbor_port",inHarbor?s.Port:"");SetMeta("indoor_tavern",indoors);
         SetMeta("harbor_tavern_art_ready",indoors&&landing.TavernRoomLoaded);
+        SetMeta("tavern_room_port",indoors?s.Port:"");
         SetMeta("keeper_art_ready",indoors&&landing.KeeperLoaded);
         SetMeta("chart_art_ready",chart.ArtLoaded);SetMeta("details_open",detailsOpen);
         if(offers.IsVisibleInTree())RefreshOffer(dock);
@@ -527,12 +528,14 @@ public partial class FreeSailingView : Control
     void RefreshTavern()
     {
         bool local=Game.Status.Port=="yuegang";
+        bool tayouan=Game.Status.Port=="tayouan";
+        tavernSpecialty.Text=tayouan?"談鹿皮":"談生絲";
         var clue=local?Game.YuegangClue(lookInHold):null;
-        string cargo=clue?.Good??(lookInHold?Game.Manifest().Where(g=>g.Held>0).OrderByDescending(g=>g.Held).FirstOrDefault()?.Id:null)??"silk";
+        string cargo=clue?.Good??(lookInHold?Game.Manifest().Where(g=>g.Held>0).OrderByDescending(g=>g.Held).FirstOrDefault()?.Id:null)??(tayouan?"deerskin":"silk");
         var chosen=Game.Manifest().First(g=>g.Id==cargo);
         var q=local?clue?.Lead:Game.CompareReports(cargo).FirstOrDefault(r=>r.BidCents.HasValue);
         tavernHeading.Text=local?"望潮酒館":"大員港邊酒館";
-        tavernName.Text=local?$"{clue?.Keeper}｜「先看報的日子。」":"水手留話｜靠港再問真價。";
+        tavernName.Text=local?$"{clue?.Keeper}｜「先看報的日子。」":"林淺｜「鹿皮要過秤。船報嘛，先看哪天寫的。」";
         string subject=lookInHold&&chosen.Held>0?$"船上有 {chosen.Name} {chosen.Held} 件。":$"想找{chosen.Name}的買家？";
         tavernQuote.Text=q?.BidCents is int bid
             ?$"{subject}\n{q.PortName} 的舊報：每件收 {Money(bid)}。\n{q.Date} ・ {q.Source}\n約 {q.DaysToPort} 天；到港時報齡 {q.AgeAtArrival} 天。"

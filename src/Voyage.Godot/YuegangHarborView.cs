@@ -11,12 +11,14 @@ public partial class YuegangHarborView : Control
     public Action BackToDock=()=>{};
     public string PortId {get;private set;}="yuegang";
     public bool TavernRoomLoaded=>roomArt.Texture!=null;
-    public bool KeeperLoaded=>keeper.Texture!=null;
+    public bool KeeperLoaded=>integratedKeeper||keeper.Texture!=null;
+    public static bool SupportsTavern(string id)=>id is "yuegang" or "tayouan";
     public static bool Supports(string id)=>id is "yuegang" or "tayouan";
     TextureRect exterior=null!,roomArt=null!,keeper=null!;
     Label title=null!,pending=null!;
     Button exitRoom=null!;
-    bool inRoom;
+    bool inRoom,integratedKeeper;
+    string artRoomPort="";
     string loadedPort="";
     public bool ArtLoaded {get;private set;}
     const string ArtPath="res://Art/Yuegang/harbor-b.webp";
@@ -90,18 +92,26 @@ public partial class YuegangHarborView : Control
 
     public void ToggleRoom(bool show)
     {
-        inRoom=show&&PortId=="yuegang";
-        if(inRoom)
+        inRoom=show&&SupportsTavern(PortId);
+        if(inRoom&&artRoomPort!=PortId)
         {
-            roomArt.Texture??=LoadArt("res://Art/Yuegang/tavern.webp");
-            keeper.Texture??=LoadArt("res://Art/Yuegang/tavern-keeper.png");
+            artRoomPort=PortId;
+            bool moon=PortId=="yuegang";
+            roomArt.Texture=LoadArt(moon?"res://Art/Yuegang/tavern-host.webp":"res://Art/Ports/tayouan/tavern-host.webp");
+            integratedKeeper=roomArt.Texture!=null;
+            keeper.Texture=null;
+            if(!integratedKeeper&&moon)
+            {
+                roomArt.Texture=LoadArt("res://Art/Yuegang/tavern.webp");
+                keeper.Texture=LoadArt("res://Art/Yuegang/tavern-keeper.png");
+            }
         }
-        roomArt.Visible=inRoom;keeper.Visible=inRoom&&KeeperLoaded;exterior.Visible=!inRoom;
+        roomArt.Visible=inRoom;keeper.Visible=inRoom&&!integratedKeeper&&keeper.Texture!=null;exterior.Visible=!inRoom;
         exitRoom.Visible=inRoom;badgeBand.Visible=!inRoom;
         foreach(var door in doors)door.Control.Visible=!inRoom;
         pending.Visible=inRoom?!TavernRoomLoaded:!ArtLoaded;
         pending.Text=inRoom?"酒館底圖尚未裝入":PortId=="tayouan"?"大員水彩底圖尚未裝入":"月港水彩底圖尚未裝入";
-        title.Text=inRoom?"月港　／　望潮酒館":PortId=="tayouan"?"大員　／　港邊":"月港　／　漲潮埠";
+        title.Text=inRoom?(PortId=="tayouan"?"大員　／　港邊酒館":"月港　／　望潮酒館"):PortId=="tayouan"?"大員　／　港邊":"月港　／　漲潮埠";
     }
 
     public void Present(bool confirmedArrival)=>Present("yuegang",confirmedArrival);
