@@ -15,6 +15,7 @@ public partial class FreeSailingView : Control
         Gold=new("#805037"), Ink=new("#233e35"), Cream=new("#fbefd6"), Pale=new("#d4e1d3");
     VBoxContainer body=null!, rail=null!, harbor=null!, market=null!, reports=null!, journal=null!;
     PanelContainer drawer=null!;
+    ScrollContainer deskScroll=null!;
     Control chartPanel=null!;
     SeaNotice seaNotice=null!;
     VoyageFeel feedback=null!;
@@ -116,7 +117,7 @@ public partial class FreeSailingView : Control
         SetMeta("inspected_ship","");
         landing=new YuegangHarborView{Name="YuegangHarbor",Market=()=>Page("market"),
             Tavern=()=>Page("tavern"),Supplies=()=>Page("supplies"),Chart=ReturnChart,
-            BackToDock=()=>{detailsOpen=false;tab="harbor";Refresh();},Visible=false};
+            BackToDock=()=>{detailsOpen=false;tab="harbor";Refresh();DeskTop();},Visible=false};
         chartPanel.AddChild(landing);landing.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         drawer=new PanelContainer{Name="DetailsDrawer",CustomMinimumSize=new Vector2(366,0)};
         const string ledgerPaper="res://Art/Ui/ledger-paper-b.webp";
@@ -150,9 +151,9 @@ public partial class FreeSailingView : Control
         marketTab=Tab(nav,"market","MarketTab","交易");
         reportsTab=Tab(nav,"reports","ReportsTab","商情");
         Tab(nav,"offers","OffersTab","船單");
-        var scroll=new ScrollContainer{SizeFlagsVertical=SizeFlags.ExpandFill,FollowFocus=true,
-            HorizontalScrollMode=ScrollContainer.ScrollMode.Disabled};inside.AddChild(scroll);
-        rail=Col(scroll);rail.SizeFlagsHorizontal=SizeFlags.ExpandFill;
+        deskScroll=new ScrollContainer{Name="ShipDeskScroll",SizeFlagsVertical=SizeFlags.ExpandFill,FollowFocus=true,
+            HorizontalScrollMode=ScrollContainer.ScrollMode.Disabled};inside.AddChild(deskScroll);
+        rail=Col(deskScroll);rail.SizeFlagsHorizontal=SizeFlags.ExpandFill;
         harbor=Col(rail);course=Line(harbor,"",22,Gold);sail=Act(harbor,"SailButton","定航向",SetCourse);
         sail.AddThemeColorOverride("font_color",Cream);
         sail.AddThemeColorOverride("font_hover_color",Cream);
@@ -262,7 +263,18 @@ public partial class FreeSailingView : Control
         if(chart.ArtLoaded)GD.Print("VOYAGE_SEA_ART_READY");
         GD.Print("VOYAGE_FREE_READY");
     }
-    void Page(string p){picker.Close();tab=p;detailsOpen=true;Refresh();}
+    void DeskTop()
+    {
+        deskScroll.ScrollVertical=0;
+        deskScroll.SetDeferred("scroll_vertical",0);
+    }
+    void Page(string p)
+    {
+        picker.Close();
+        bool changed=tab!=p;
+        tab=p;detailsOpen=true;Refresh();
+        if(changed)DeskTop();
+    }
     void OpenOffers()
     {
         // A chosen, feasible sheet stays pinned while comparing its market price.
@@ -286,9 +298,9 @@ public partial class FreeSailingView : Control
     {
         string here=Game.Status.Port;
         if(!YuegangHarborView.Supports(here))return;
-        landing.Present(here,false);detailsOpen=false;tab="harbor";picker.Close();Refresh();
+        landing.Present(here,false);detailsOpen=false;tab="harbor";picker.Close();Refresh();DeskTop();
     }
-    void ReturnChart(){landing.Hide();detailsOpen=false;tab="harbor";picker.Close();Refresh();}
+    void ReturnChart(){landing.Hide();detailsOpen=false;tab="harbor";picker.Close();Refresh();DeskTop();}
     void FillMaximum(bool buying)
     {
         var limits=Game.TradePreview(good,(int)quantity.Value);
@@ -335,7 +347,7 @@ public partial class FreeSailingView : Control
         {
             seaNotice.Dismiss();
             if(newEvent)feedback.Arrived(Game.PortName(Game.Status.Port));
-            paused=true;picker.Close();port=Game.Status.Port;tab="harbor";
+            paused=true;picker.Close();port=Game.Status.Port;tab="harbor";DeskTop();
             berthIndex=0;berthOpen=false;
             if(YuegangHarborView.Supports(port)){landing.Present(port,true);detailsOpen=false;}
             else {landing.Hide();detailsOpen=true;}
@@ -388,6 +400,8 @@ public partial class FreeSailingView : Control
     void ReadCrossing()
     {
         if(recentCrossing is not {} contact)return;
+        askLin=false; // J is a request for the latest encounter, not the draft estimates.
+        DeskTop();
         // First prefer the exact actionable buyer from the same meeting; never leave the old selection showing.
         if(contact.DecisionBuyerId.Length>0&&Game.SelectOffer(contact.DecisionBuyerId))
         {

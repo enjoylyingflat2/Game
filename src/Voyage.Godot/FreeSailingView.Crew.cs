@@ -48,6 +48,8 @@ public partial class FreeSailingView
         crewToggleComparison.Visible=options.Length>1;
         crewToggleComparison.Text=linShowHigh?"看較新報":"看較高舊價";
         crewMark.Visible=crewRoute!=null;
+        // Keep the full book as a separate view rather than repeating the same dates below the card.
+        intel.Visible=!(crewEstimate.Visible&&crewRoute!=null);
         if(crewRoute is {} r)
         {
             string lead=options.Length>1?(linShowHigh?"價高但舊｜":"較新｜"):"";

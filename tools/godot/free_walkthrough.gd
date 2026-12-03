@@ -232,7 +232,14 @@ func _test_hall() -> bool:
 	if not await _do("HarborTab"):
 		return false
 	print("FREE_HALL_REAL_INPUT_OK")
-	return await _shot("09-自家商館在海圖")
+	if not await _shot("09-自家商館在海圖") or not await _do("ReportsTab"):
+		return false
+	var desk := free.find_child("ShipDeskScroll",true,false) as ScrollContainer
+	if not desk or desk.scroll_vertical!=0:
+		_fail("從交易底部的商館切商情，應看得到新頁開頭")
+		return false
+	print("FREE_DESK_FOCUS_STARTS_AT_TOP")
+	return true
 
 func _sample_ambient(previous: int) -> int:
 	var count := int(free.get_meta("ambient_crossings",0))
