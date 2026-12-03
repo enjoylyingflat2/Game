@@ -240,7 +240,14 @@ public partial class FreeSailingView : Control
         GD.Print("VOYAGE_FREE_READY");
     }
     void Page(string p){picker.Close();tab=p;detailsOpen=true;Refresh();}
-    void OpenOffers(){Game.SelectFirstOffer();Page("offers");}
+    void OpenOffers()
+    {
+        // A chosen, feasible sheet stays pinned while comparing its market price.
+        // Correct a stale default only when explicitly reopening the drawer, not on redraw.
+        if(Game.Offer is not {} current||current.DaysLeft<0||current.EtaDays>current.DaysLeft)
+            Game.SelectFirstOffer();
+        Page("offers");
+    }
     void ToggleDetails(){picker.Close();detailsOpen=!detailsOpen;Refresh();}
     void OpenPicker(bool intelligence)
     {
