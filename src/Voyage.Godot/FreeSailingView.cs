@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Collections.Generic;
 using Godot;
@@ -142,6 +143,7 @@ public partial class FreeSailingView : Control
             if(refillNeed>0&&!refillRoute.Disabled)Command(()=>Game.Refill(refillNeed));
         });
         journal=Col(rail);Line(journal,"航簿",21,Gold);
+        AddDockSaveControls();AddCourierJournalControls();
         log=Line(journal,"",15,Ivory);log.Name="HarborLog";
         market=Col(rail);Line(market,"港口交易",21,Gold);
         goods=Act(market,"GoodSelector","",()=>OpenPicker(false));
@@ -205,6 +207,7 @@ public partial class FreeSailingView : Control
             if(viewedBerth is {} note)Select(note.Port);
         });
 
+        AddCourierTavernControls();
         pantry=Col(rail);pantryTitle=Line(pantry,"月港補給碼頭",20,Gold);
         pantryStock=Line(pantry,"",16,Ivory);
         pantryBuy=Act(pantry,"YuegangBuySupplies","裝五日份",()=>Command(()=>Game.Refill(5)));
@@ -395,6 +398,7 @@ public partial class FreeSailingView : Control
         enterHarbor.Visible=composed&&!inHarbor;
         if(enterHarbor.Visible)enterHarbor.Text="入"+Game.PortName(s.Port)+" [H]";
         if(tavern.Visible)RefreshTavern();
+        RefreshDockSave(dock);RefreshCourier();
         if(pantry.Visible)
         {
             pantryTitle.Text=Game.PortName(s.Port)+"補給碼頭";
@@ -611,5 +615,109 @@ public partial class FreeSailingView : Control
         case Key.B:if(tab!="market"||!detailsOpen)return;Trade(true);break;
         case Key.S:if(tab!="market"||!detailsOpen)return;Trade(false);break;case Key.R:Page("reports");break;case Key.O:Page("offers");break;default:return;}
         GetViewport().SetInputAsHandled();
+    }
+
+    // Dock save and optional courier conversation share actual Core state.
+
+    Button saveDock=null!;
+    Label saveDockFeedback=null!;
+
+    void AddDockSaveControls()
+    {
+        var controls=Row(journal);
+        saveDock=Act(controls,"SaveDock","存下停泊",SaveDock);
+        saveDockFeedback=Line(journal,"單一自由航行存檔；開新局不會覆蓋。",14,Muted);
+    }
+
+    void RefreshDockSave(bool dock)
+    {
+        saveDock.Disabled=!dock;
+        saveDock.TooltipText=dock?"保存此刻的銀、貨與航線；不會等潮。":"靠港後才可存檔。";
+    }
+
+    void SaveDock()
+    {
+        if(Game.AtSea)return;
+        try
+        {
+            Game.SaveAtDock(FirstVoyageView.DockSaveDirectory());
+            saveDockFeedback.Text=$"已保存：{Game.PortName(Game.Status.Port)}，{Game.Status.Date}。可回標題續玩。";
+            notice.Text="已保存本次停泊";
+        }
+        catch(Exception e) when(e is IOException||e is InvalidDataException||e is UnauthorizedAccessException||e is InvalidOperationException)
+        {
+            saveDockFeedback.Text="未能保存這次停泊；舊檔未被取代。";
+            notice.Text=saveDockFeedback.Text;
+        }
+    }
+
+    VBoxContainer courierPanel=null!;
+    Label courierWords=null!,courierDeadline=null!,courierJournal=null!;
+    Button takeLetter=null!,leaveLetter=null!,deliverLetter=null!,returnMessage=null!,markRecipient=null!;
+
+    void AddCourierTavernControls()
+    {
+        courierPanel=Col(tavern);
+        Line(courierPanel,"一封不必接的信",18,Gold);
+        courierWords=Line(courierPanel,"",16,Ivory);
+        courierWords.AutowrapMode=TextServer.AutowrapMode.WordSmart;
+        courierDeadline=Line(courierPanel,"",14,Muted);
+        var actions=Row(courierPanel);
+        takeLetter=Act(actions,"CourierAccept","收信",()=>CourierAction("accept"));
+        leaveLetter=Act(actions,"CourierDecline","不順路",()=>CourierAction("decline"));
+        deliverLetter=Act(actions,"CourierDeliver","交給林淺",()=>CourierAction("deliver"));
+        returnMessage=Act(actions,"CourierRelay","捎回口信",()=>CourierAction("return"));
+        markRecipient=Act(actions,"CourierMark","海圖標大員",()=>{
+            if(Game.CourierLetter is {Phase:"sealed"} letter)Select(letter.RecipientPort);
+        });
+        courierPanel.Hide();
+    }
+
+    void AddCourierJournalControls()
+    {
+        courierJournal=Line(journal,"",15,Gold);
+        courierJournal.AutowrapMode=TextServer.AutowrapMode.WordSmart;
+        courierJournal.Hide();
+    }
+
+    void CourierAction(string action)
+    {
+        if(!Game.CourierLetterAction(action))return;
+        ShowEvent();
+        Refresh();
+    }
+
+    void RefreshCourier()
+    {
+        var live=Game.CourierLetter;
+        bool localTurn=live is not null&&live.Speaker.Length>0;
+        courierPanel.Visible=localTurn;
+        courierJournal.Visible=live is {Phase:"sealed" or "delivered" or "expired"};
+        if(live is null)
+        {
+            SetMeta("courier_phase","");
+            return;
+        }
+        SetMeta("courier_phase",live.Phase);
+        if(localTurn)
+        {
+            courierWords.Text=$"{live.Speaker}：「{live.Message}」";
+            if(live.WitnessedReceipt is {} receipt&&live.Place==live.RecipientPort)
+                courierWords.Text+=$"\n碼頭已成交：{receipt.Date}　{receipt.Rival}{(receipt.Sold?"賣出":"買進")}{receipt.GoodName} {receipt.Units} 件。";
+            courierDeadline.Text=(live.Phase is "sealed" or "invitation")&&live.DueDate is {} by
+                ?$"收信至 {by}（含當日）。約 {live.EtaDays} 日可到大員。":"";
+            takeLetter.Visible=live.CanAccept;
+            leaveLetter.Visible=live.CanDecline;
+            deliverLetter.Visible=live.CanDeliver;
+            returnMessage.Visible=live.CanReturn;
+            markRecipient.Visible=live.Phase=="sealed"&&live.Place!=live.RecipientPort;
+        }
+        courierJournal.Text=live.Phase switch
+        {
+            "sealed"=>$"沈照汐的信：{live.DueDate} 前（含當日）交給大員的林淺；餘 {live.DaysLeft} 日，航程約 {live.EtaDays} 日。",
+            "delivered"=>"林淺已收信。下趟回月港時，可將口信帶給沈照汐。",
+            "expired"=>"這封信錯過收信日，不必為它折返。",
+            _=>""
+        };
     }
 }

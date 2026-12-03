@@ -42,3 +42,12 @@ if [[ -n "${screenshot_dir:-}" ]]; then
   grep -Fxq 'FREE_CHART_VIEWPORT 1280x800 EDGES_OK' "$log"
   for screenshot in 海圖-1280x720 海圖-1280x800 00-月港水彩入口 00b-海圖船名 01b-月港酒館 01c-八種水彩貨圖 01-月港 02-航行 02b-海上換貨 03-大員 04-船傳商情 05-生絲船單-出發 05-生絲船單-交貨 06-蔗糖船單-出發 06-蔗糖船單-交貨 07-回到月港; do test -s "$screenshot_dir/$screenshot.png"; done
 fi
+
+# Save walkthrough gets a fresh user profile; don't touch normal saves even if called locally.
+resume_home="$(mktemp -d)"
+trap 'rm -f "$log"; rm -rf -- "$resume_home"' EXIT
+save_args=(--path "$project" --script "$repo/tools/godot/free_save_walkthrough.gd")
+if (( ! $# )); then save_args=(--headless "${save_args[@]}"); fi
+XDG_DATA_HOME="$resume_home/data" XDG_CONFIG_HOME="$resume_home/config" VOYAGE_TEST_SETTINGS=isolated-userdata \
+  timeout 45s "$godot" "${save_args[@]}" -- --voyage-seed=1628 2>&1 | tee "$log"
+grep -Eq '^FREE_SAVE_RESUME_OK ' "$log"

@@ -151,17 +151,33 @@ public partial class FirstVoyageView : Control
             _detail.AddChild(Words("第一次掌舵，可先走一趟首航教學。",16,QuietInk));
         }
         _status.Text="六港商路　｜　季風與信船";
-        SetActions(["自由航行","首航教學"],i=>{if(i==1)StartVoyage(0);else OpenFree();});
+        bool saved=FreeVoyage.HasDockSave(DockSaveDirectory());
+        SetActions(saved?["自由航行","首航教學","續玩存檔"]:["自由航行","首航教學"],i=>{
+            if(i==1)StartVoyage(0);
+            else if(i==2)ResumeAtDock();
+            else OpenFree();
+        });
         ExportInputTrace.Hits(this,_orders.GetNode<Button>("Action0"));
     }
-    void OpenFree()
+    internal static string DockSaveDirectory()=>ProjectSettings.GlobalizePath("user://voyage-saves");
+
+    void ResumeAtDock()
+    {
+        try { OpenFree(FreeVoyage.LoadDockSave(WorldResources.DefaultJson(),DockSaveDirectory())); }
+        catch(Exception e) when(e is System.IO.IOException || e is System.IO.InvalidDataException || e is UnauthorizedAccessException)
+        { _dispatch.Text="這份靠港存檔無法讀取；檔案未改動。你仍可開新旅程。"; }
+    }
+
+    void OpenFree(FreeVoyage? restored=null)
     {
         try
         {
-            int seed=FreeSeed();
-            var view=new FreeSailingView {Name="FreeView", Game=new FreeVoyage(WorldResources.DefaultJson(),seed),
+            int seed=restored is null?FreeSeed():0;
+            var view=new FreeSailingView {Name="FreeView", Game=restored??new FreeVoyage(WorldResources.DefaultJson(),seed),
                 ToggleFullscreen=ToggleGameWindow};
-            SetMeta("free_seed",seed);
+            if(restored is null)SetMeta("free_seed",seed);
+            else RemoveMeta("free_seed");
+            SetMeta("free_resumed",restored!=null);
             view.Leave=()=>{RemoveChild(view);view.QueueFree();ShowTitle();};
             _margins.Hide();if(_cover!=null)_cover.Hide();SetMeta("stage_id","free");AddChild(view);
             view.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
