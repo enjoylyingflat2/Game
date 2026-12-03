@@ -42,6 +42,8 @@ for ((i=0; i<150; i++)); do
   sleep .1
 done
 [[ -n $window ]] || die 'visible X11 window not found'
+# Xvfb has no window manager; use X input focus, not EWMH window activation.
+timeout 5s xdotool windowfocus --sync "$window" || die 'could not focus the X11 game window'
 click() {
   local hit marker name x y geometry
   hit=$(await_line EXPORT_HIT "$1")
@@ -53,9 +55,26 @@ click() {
   grep -qx WIDTH=1120 <<<"$geometry" && grep -qx HEIGHT=680 <<<"$geometry" || die "unexpected viewport: $geometry"
   ((x > 0 && x < 1120 && y > 0 && y < 680)) || die "control outside viewport: $hit"
   offset=$(wc -l <"$trace")
-  xdotool mousemove --window "$window" "$x" "$y" click 1
+  echo "X11_CLICK $name at $x,$y"
+  xdotool mousemove --window "$window" "$x" "$y"
+  sleep .08
+  xdotool mousedown 1
+  sleep .08
+  xdotool mouseup 1
 }
 click Action0
+# Some X11 drivers consume the first click while the newly mapped window settles.
+# Only repeat once, and only if the first click neither opened FreeView nor reported an error.
+for ((i=0; i<40; i++)); do
+  health
+  if grep -Fxq 'VOYAGE_FREE_READY' "$trace"; then break; fi
+  sleep .1
+done
+if ! grep -Fxq 'VOYAGE_FREE_READY' "$trace"; then
+  echo 'X11_TITLE_FOCUS_RETRY (no FreeView transition)'
+  offset=0
+  click Action0
+fi
 click MarketTab
 for pane in market report; do
   if [[ $pane == market ]]; then
