@@ -80,6 +80,7 @@ public partial class FirstVoyageView : Control
     void LayoutTitle(bool title)
     {
         _coverMode=title&&_cover!=null;
+        if(!title)openingStrip?.Hide();
         if(_cover!=null)_cover.Visible=_coverMode;
         _margins.OffsetLeft=_coverMode?61:32;
         _margins.OffsetTop=_coverMode?108:20;
@@ -132,6 +133,52 @@ public partial class FirstVoyageView : Control
                 i==current?1:0,2,0,0));
         }
     }
+    private int originIndex;
+    private PanelContainer? openingStrip;
+
+    Button AddOpeningChoice()
+    {
+        // This optional strip must not change the minimum height of the main title actions.
+        if(openingStrip!=null){RemoveChild(openingStrip);openingStrip.QueueFree();}
+        openingStrip=new PanelContainer{Name="FreeOriginRow"};
+        openingStrip.AddThemeStyleboxOverride("panel",Box(new Color("#f3e5c9eb"),Stroke,1,6,12,6));
+        AddChild(openingStrip);
+        openingStrip.AnchorTop=openingStrip.AnchorBottom=1;
+        openingStrip.OffsetLeft=_coverMode?62:32;openingStrip.OffsetRight=480;
+        openingStrip.OffsetTop=-152;openingStrip.OffsetBottom=-108;
+        var row=new HBoxContainer();
+        row.AddThemeConstantOverride("separation",8);
+        openingStrip.AddChild(row);
+        var title=Words("出身",15,DarkInk);
+        title.AutowrapMode=TextServer.AutowrapMode.Off;
+        row.AddChild(title);
+        var pick=new Button{Name="FreeOriginChoice",CustomMinimumSize=new Vector2(154,32),FocusMode=FocusModeEnum.All,
+            TooltipText="按一下換出身；只微調起手資源。",MouseDefaultCursorShape=CursorShape.PointingHand};
+        pick.AddThemeFontSizeOverride("font_size",15);
+        pick.AddThemeStyleboxOverride("normal",Box(Paper,Stroke,1,5,10,3));
+        pick.AddThemeStyleboxOverride("hover",Box(new Color("#faeed1"),Red,1,5,10,3));
+        pick.AddThemeColorOverride("font_color",DarkInk);
+        pick.AddThemeColorOverride("font_hover_color",DarkInk);
+        pick.AddThemeColorOverride("font_focus_color",DarkInk);
+        
+        row.AddChild(pick);
+        var brief=Words("",14,DarkInk);
+        brief.AutowrapMode=TextServer.AutowrapMode.Off;
+        brief.TextOverrunBehavior=TextServer.OverrunBehavior.TrimEllipsis;
+        brief.SizeFlagsHorizontal=SizeFlags.ExpandFill;
+        row.AddChild(brief);
+        void Present()
+        {
+            var origin=FreeVoyage.StartingOrigins[originIndex];
+            pick.Text=origin.Name+" ↻";
+            brief.Text=$"{Money(origin.Cash)} 銀・{origin.Supplies} 日糧・{origin.Capacity} 艙";
+            SetMeta("opening_origin",origin.Id);
+        }
+        pick.Pressed+=()=>{originIndex=(originIndex+1)%FreeVoyage.StartingOrigins.Count;Present();};
+        Present();
+        return pick;
+    }
+
     void ShowTitle()
     {
         _trip=null;LayoutTitle(true);Clear(_detail);MarkSteps(-1);
@@ -150,6 +197,7 @@ public partial class FirstVoyageView : Control
             _detail.AddChild(Words("選港、挑貨，從月港起錨。",22,DarkInk));
             _detail.AddChild(Words("第一次掌舵，可先走一趟首航教學。",16,QuietInk));
         }
+        var originPick=AddOpeningChoice();
         _status.Text="六港商路　｜　季風與信船";
         bool saved=FreeVoyage.HasDockSave(DockSaveDirectory());
         SetActions(saved?["自由航行","首航教學","續玩存檔"]:["自由航行","首航教學"],i=>{
@@ -157,7 +205,14 @@ public partial class FirstVoyageView : Control
             else if(i==2)ResumeAtDock();
             else OpenFree();
         });
-        ExportInputTrace.Hits(this,_orders.GetNode<Button>("Action0"));
+        var firstAction=_orders.GetNode<Button>("Action0");
+        var lastAction=_orders.GetNode<Button>(saved?"Action2":"Action1");
+        // The actions still cycle by arrows; Tab also reaches the optional origin selector.
+        firstAction.FocusPrevious=firstAction.GetPathTo(originPick);
+        lastAction.FocusNext=lastAction.GetPathTo(originPick);
+        originPick.FocusNext=originPick.GetPathTo(firstAction);
+        originPick.FocusPrevious=originPick.GetPathTo(lastAction);
+        ExportInputTrace.Hits(this,firstAction);
     }
     internal static string DockSaveDirectory()=>ProjectSettings.GlobalizePath("user://voyage-saves");
 
@@ -173,13 +228,14 @@ public partial class FirstVoyageView : Control
         try
         {
             int seed=restored is null?FreeSeed():0;
-            var view=new FreeSailingView {Name="FreeView", Game=restored??new FreeVoyage(WorldResources.DefaultJson(),seed),
+            var view=new FreeSailingView {Name="FreeView", Game=restored??new FreeVoyage(WorldResources.DefaultJson(),seed,FreeVoyage.StartingOrigins[originIndex].Id),
                 ToggleFullscreen=ToggleGameWindow};
             if(restored is null)SetMeta("free_seed",seed);
             else RemoveMeta("free_seed");
             SetMeta("free_resumed",restored!=null);
+            SetMeta("free_origin",view.Game.Origin.Id);
             view.Leave=()=>{RemoveChild(view);view.QueueFree();ShowTitle();};
-            _margins.Hide();if(_cover!=null)_cover.Hide();SetMeta("stage_id","free");AddChild(view);
+            _margins.Hide();openingStrip?.Hide();if(_cover!=null)_cover.Hide();SetMeta("stage_id","free");AddChild(view);
             view.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         }
         catch(Exception e){ShowFailure(e);}

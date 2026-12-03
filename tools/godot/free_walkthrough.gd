@@ -559,12 +559,21 @@ func _inspect_extra_harbor(port: String, prefix: String, topic: String, topic_te
 	if not await _do(prefix+"Tavern"):
 		return false
 	var paper := _button("TavernSilk")
-	if not paper or not paper.is_visible_in_tree() or paper.text!=topic_text or bool(free.get_meta("indoor_tavern",false)):
+	var painted_room := port=="nagasaki"
+	if not paper or not paper.is_visible_in_tree() or paper.text!=topic_text or bool(free.get_meta("indoor_tavern",false))!=painted_room:
 		_fail("外港酒館的本地話題或場景不對：" + port)
 		return false
 	if not await _do("TavernSilk") or free.get_meta("tavern_good","")!=topic:
 		_fail("酒館按鈕沒有翻閱當地貨物的已知消息：" + port)
 		return false
+	if painted_room:
+		if not bool(free.get_meta("harbor_tavern_art_ready",false)) or free.get_meta("tavern_room_port","")!="nagasaki" or free.get_meta("north_chart_phase","")!="clue":
+			_fail("長崎茶屋應載入獨立室內和未得印記時的提示")
+			return false
+		if not await _shot("09a-長崎山灣茶屋") or not await _do("TavernBackToDock") or bool(free.get_meta("indoor_tavern",true)):
+			_fail("離開長崎茶屋應真實回到山灣碼頭")
+			return false
+		print("FREE_NAGASAKI_TEA_HOUSE_READY")
 	if not await _do(prefix+"Market"):
 		return false
 	var buy := _button("BuyOne")
@@ -636,6 +645,148 @@ func _test_course_refill() -> bool:
 	if not await _sail_extra_harbor("hoian"):
 		return false
 	return await _inspect_extra_harbor("hoian","HoiAn","agarwood","談沉香","09-會安")
+
+func _test_optional_survey() -> bool:
+	if not await _click(current_scene.get_node_or_null("%Orders/Action0") as Button):
+		return false
+	free=current_scene.get_node_or_null("FreeView") as Control
+	if not free or free.get_meta("port","")!="yuegang":
+		_fail("觀測驗收應從正常新局開船")
+		return false
+	if not await _leave_landing() or not await _do("Port_tayouan") or not await _do("SailButton"):
+		return false
+	if not await _do("SurveyWatch"):
+		return false
+	var until := Time.get_ticks_msec()+12000
+	while free.get_meta("survey_available","")!="white-reef" and Time.get_ticks_msec()<until:
+		await process_frame
+		if bool(free.get_meta("paused",false)) and free.get_meta("survey_available","")=="":
+			if not await _do("PauseButton"):
+				return false
+	if free.get_meta("survey_available","")!="white-reef" or not bool(free.get_meta("paused",false)):
+		_fail("主動瞭望未在真航線看見岸影後停下")
+		return false
+	var day := int(free.get_meta("day",-1))
+	var supplies := int(free.get_meta("supplies",-1))
+	var money := int(free.get_meta("cash_cents",-1))
+	var position := _location()
+	if not await _do("SurveyWatch"):
+		return false
+	if int(free.get_meta("survey_count",0))!=1 or not bool(free.get_meta("survey_art_ready",false)):
+		_fail("停看沒有載入真水彩與海圖新印記")
+		return false
+	if int(free.get_meta("day",-1))!=day+1 or int(free.get_meta("supplies",-1))!=supplies-1 or int(free.get_meta("cash_cents",-1))!=money:
+		_fail("停看只應用一天船糧及一天時間")
+		return false
+	if _location()!=position or free.get_meta("destination","")!="tayouan":
+		_fail("觀測那天本船應停在原處，航向不變")
+		return false
+	if not await _shot("10-白潮礁水彩") or not await _do("SurveyBack") or not await _do("PauseButton"):
+		return false
+	until=Time.get_ticks_msec()+12000
+	while free.get_meta("port","")=="" and Time.get_ticks_msec()<until:
+		await process_frame
+		# Arrival may happen during this frame and intentionally disables Resume.
+		if free.get_meta("port","")!="" or not bool(free.get_meta("paused",false)):
+			continue
+		if not await _do("PauseButton"):
+			return false
+	if free.get_meta("port","")!="tayouan" or int(free.get_meta("survey_count",0))!=1:
+		_fail("海圖新印記應保留到大員，不得強制重複")
+		return false
+	print("FREE_SURVEY_REAL_HOLD_AND_ARRIVAL_OK")
+	var berth_day:=int(free.get_meta("day",0))
+	_key(KEY_L)
+	await _settle()
+	if not await _do("SurveyMemo_white-reef") or not bool(free.get_meta("survey_read_only",false)):
+		_fail("靠泊後應可從航簿免費重看白潮礁")
+		return false
+	if int(free.get_meta("day",0))!=berth_day or int(free.get_meta("survey_count",0))!=1:
+		_fail("重看航簿不應再耗一天或貼第二個印記")
+		return false
+	if not await _do("SurveyBack"):
+		return false
+	print("FREE_SURVEY_MEMO_FREE_LOOK_OK")
+	return await _do("ReturnTitle")
+
+func _test_origin_and_archive() -> bool:
+	var choice:=current_scene.find_child("FreeOriginChoice",true,false) as Button
+	if not choice:
+		_fail("標題缺三種可略過的出身")
+		return false
+	for i in 5:
+		if root.gui_get_focus_owner()==choice:
+			break
+		_key(KEY_TAB)
+		await process_frame
+	if root.gui_get_focus_owner()!=choice:
+		_fail("出身選擇不能只靠滑鼠")
+		return false
+	_key(KEY_ENTER)
+	await _settle()
+	if current_scene.get_meta("opening_origin","")!="sail-loft":
+		_fail("鍵盤選擇第一次應切到帆房")
+		return false
+	_key(KEY_ENTER)
+	await _settle()
+	if current_scene.get_meta("opening_origin","")!="warehouse":
+		_fail("出身沒有套用到標題的起手預覽")
+		return false
+	if not await _click(current_scene.get_node_or_null("%Orders/Action0") as Button):
+		return false
+	free=current_scene.get_node_or_null("FreeView") as Control
+	if not free or current_scene.get_meta("free_origin","")!="warehouse" or int(free.get_meta("cash_cents",0))!=19600 or int(free.get_meta("supplies",0))!=60:
+		_fail("貨棧出身須真實帶入起手資源")
+		return false
+	_key(KEY_O)
+	await _settle()
+	for i in 48:
+		var archive:=_button("OfferArchive")
+		if archive and archive.is_visible_in_tree():
+			break
+		if not await _do("HarborTab") or not await _do("WaitDay"):
+			return false
+		_key(KEY_O)
+		await _settle()
+	var before:=int(free.get_meta("day",0))
+	if not await _do("OfferArchive") or not bool(free.get_meta("offer_archive_open",false)):
+		_fail("實際過期船單應有可翻閱的舊頁")
+		return false
+	var card:=free.find_child("OfferCard",true,false) as Label
+	if not card or not card.text.contains("已逾期"):
+		_fail("舊頁必須看得到過期日期狀態")
+		return false
+	if not await _do("OfferArchive") or bool(free.get_meta("offer_archive_open",true)) or int(free.get_meta("day",0))!=before:
+		_fail("回現行船單不應消耗時間")
+		return false
+	print("FREE_ORIGIN_AND_PAPER_ARCHIVE_OK")
+	return await _do("ReturnTitle")
+
+func _test_deck_lens() -> bool:
+	if not await _click(current_scene.get_node_or_null("%Orders/Action0") as Button):
+		return false
+	free=current_scene.get_node_or_null("FreeView") as Control
+	if not free or not await _leave_landing() or not await _do("Port_tayouan") or not await _do("SailButton"):
+		return false
+	if not await _do("PauseButton"):
+		return false
+	var date:=int(free.get_meta("day",0))
+	var located:=_location()
+	if not await _do("DeckSwitch") or not bool(free.get_meta("deck_active",false)) or not bool(free.get_meta("deck_art_ready",false)):
+		_fail("航行中開甲板應看得到實際裝入的水彩船艏")
+		return false
+	if _location()!=located or int(free.get_meta("day",0))!=date:
+		_fail("暫停時換視角不應改航路或耗時")
+		return false
+	if not await _shot("11-前甲板水彩"):
+		return false
+	_key(KEY_K)
+	await _settle()
+	if bool(free.get_meta("deck_active",true)) or not _button("Port_tayouan").is_visible_in_tree():
+		_fail("K 應回到可點的航線圖")
+		return false
+	print("FREE_DECK_LENS_ACTUAL_INPUT_OK")
+	return await _do("ReturnTitle")
 
 func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
@@ -869,5 +1020,11 @@ func _run() -> void:
 		_fail("實際航行時未觀測到一個不暫停的無決策交會")
 		return
 	print("FREE_AMBIENT_CONTINUES_OK")
+	if not await _test_optional_survey():
+		return
+	if not await _test_origin_and_archive():
+		return
+	if not await _test_deck_lens():
+		return
 	print("FREE_WALKTHROUGH_OK")
 	quit(0)

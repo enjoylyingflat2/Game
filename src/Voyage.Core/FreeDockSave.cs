@@ -14,7 +14,9 @@ public sealed partial class FreeVoyage
     private readonly List<DockStep> dockSteps=new();
     private bool dockStepLimit;
     private sealed record DockStep(string Kind,string Target,int Quantity);
-    private sealed record DockPayload(int Version,string CatalogHash,int Seed,int Day,DockStep[] Steps,string State);
+    private sealed record DockPayload(int Version,string CatalogHash,int Seed,int Day,DockStep[] Steps,string State,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        string? Origin=null);
     private sealed record DockEnvelope(DockPayload Payload,string Checksum);
     private static readonly JsonSerializerOptions DockJson=new()
     {
@@ -58,6 +60,8 @@ public sealed partial class FreeVoyage
             :BaseDockDigest();
         if(tideBook.Prepared)digest=DockHash(digest+":tide:"+JsonSerializer.Serialize(tideBook,DockJson));
         if(askedCourierDay is int opened)digest=DockHash(digest+":courier-asked:"+opened.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if(surveyed.Count>0)digest=DockHash(digest+":survey:"+JsonSerializer.Serialize(surveyed.Select(x=>new { x.Spot.Id,x.Day }),DockJson));
+        if(northChartState!="")digest=DockHash(digest+":north-chart:"+northChartState+":"+northChartDay.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return digest;
     }
 
@@ -72,7 +76,7 @@ public sealed partial class FreeVoyage
         if(AtSea)throw new InvalidOperationException("靠港後才能存檔。");
         if(dockStepLimit||world.Day>MaxDockDays)throw new InvalidOperationException("航海存檔已達本版上限。舊存檔未更動。");
         var payload=new DockPayload(DockSaveVersion,dockCatalogHash,world.PilotSeed,world.Day,
-            dockSteps.ToArray(),CurrentDockDigest());
+            dockSteps.ToArray(),CurrentDockDigest(),Origin==StartingOrigins[0]?null:Origin.Id);
         var path=DockPath(root);
         var dir=Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(dir);
@@ -107,7 +111,7 @@ public sealed partial class FreeVoyage
     {
         if(!string.Equals(payload.CatalogHash,DockHash(json),StringComparison.Ordinal))
             throw BadDock("與目前遊戲資料不符");
-        var result=new FreeVoyage(json,payload.Seed);
+        var result=new FreeVoyage(json,payload.Seed,payload.Origin);
         foreach(var step in payload.Steps)
         {
             switch(step.Kind)
@@ -125,6 +129,8 @@ public sealed partial class FreeVoyage
                     bool planned=step.Target=="prepare"?result.PrepareTideWatch():result.FinishTideWatch(step.Target);
                     if(!planned)throw BadDock("霧潮操船時機不符");
                     break;
+                case "survey-watch":if(!result.SurveyWhileAfloat(step.Target))throw BadDock("海圖觀測時機不符");break;
+                case "north-chart":if(!result.NorthChartAction(step.Target))throw BadDock("潮冊交付時機不符");break;
                 case "hall":result.UpgradeHall();break;
             }
         }
@@ -144,8 +150,9 @@ public sealed partial class FreeVoyage
             if(p is null||p.Steps is null||p.CatalogHash is null||p.State is null||file.Checksum is null)
                 throw BadDock("缺少必要資料");
             if(p.Version!=DockSaveVersion)throw BadDock("版本不同");
+            if(!ValidOrigin(p.Origin))throw BadDock("不知道這張出航帳的出身");
             if(p.Day is <FirstFreeSailingDay or >MaxDockDays||p.Steps.Length>MaxDockSteps||
-                p.Steps.Count(s=>s?.Kind=="tick")!=p.Day-FirstFreeSailingDay||p.Steps.Any(s=>!ValidDockStep(s)))
+                p.Steps.Count(s=>s?.Kind is ("tick" or "survey-watch"))!=p.Day-FirstFreeSailingDay||p.Steps.Any(s=>!ValidDockStep(s)))
                 throw BadDock("航程資料不完整");
             if(!string.Equals(DockChecksum(p),file.Checksum,StringComparison.Ordinal))throw BadDock("檢查碼錯誤");
             return p;
@@ -162,6 +169,8 @@ public sealed partial class FreeVoyage
             "course" or "select-offer"=>step.Quantity==0,
             "courier-letter"=>step.Quantity==0&&ValidCourierAction(step.Target),
             "crew"=>step.Quantity==0&&step.Target=="lin",
+            "survey-watch"=>step.Quantity==0&&ValidSurveyId(step.Target),
+            "north-chart"=>step.Quantity==0&&step.Target is ("leave" or "carry" or "relay"),
             "hall"=>step.Quantity==0&&step.Target.Length==0,
             "tide-watch"=>step.Quantity==0&&step.Target is ("prepare" or "direct" or "shelter"),
             _=>false

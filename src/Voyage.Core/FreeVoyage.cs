@@ -44,14 +44,16 @@ public sealed partial class FreeVoyage
     private readonly Dictionary<(string,string),RouteGeometry> geometry=new();
     private readonly List<FreeVisit> visits=new();
 
-    public FreeVoyage(string json,int seed=DefaultSeed)
+    public FreeVoyage(string json,int seed=DefaultSeed,string? origin=null)
     {
+        Origin=FindOrigin(origin);
         catalog=Catalog.Parse(json);
         dockCatalogText=json;
         dockCatalogHash=DockHash(json);
         if(CoastalOfferPilot.Fits(catalog))
             foreach(var id in new[]{CoastalOfferPilot.First,CoastalOfferPilot.Second})buyers.Add(id,new(catalog,id));
         world=new World(catalog,seed,false,[],buyers.Count>0);
+        ApplyStartingOrigin();
         fleet=new MerchantFleet(catalog.Ports.Select(p=>p.Id),
             world.Actors.Where(a=>!buyers.ContainsKey(a)),seed);
         Ports=Array.AsReadOnly(catalog.Ports.Select(p=>new FreePort(p.Id,p.Name,p.Lat,p.Lon,
@@ -357,10 +359,15 @@ public sealed partial class FreeVoyage
     {
         if(TideChoice!=null)return;
         RememberDockStep("tick");
+        AdvanceOneDay(false);
+    }
+
+    private void AdvanceOneDay(bool survey)
+    {
         var before=world.Observe(Player);
         var count=world.Meetings.Count;
         var onBoard=world.LiveOffers();
-        AdvanceWorld();
+        AdvanceWorld(survey);
         var after=world.Observe(Player);
         LastEvent=null;
         LastEncounter=null;
@@ -378,7 +385,7 @@ public sealed partial class FreeVoyage
         var fresh=DiscoverAtPort();
         if(LastEncounter is {} meeting)Note("encounter",CrossingReport(meeting));
         else if(missed!=""||fresh.Length>0)Note("offer-news",missed+BoardNews(fresh));
-        MaybeTideWatch();
+        if(!survey)MaybeTideWatch();
     }
 
     private FreeEncounterHint ClassifyCrossing(View before,View after,HashSet<string> contacts,BuyerOffer[] sheets)
@@ -452,14 +459,14 @@ public sealed partial class FreeVoyage
         return brief;
     }
 
-    private void AdvanceWorld()
+    private void AdvanceWorld(bool survey=false)
     {
         var prior=world.LiveOffers();
         int firstReceipt=world.Ledger.Count;
         bool watchedYuegang=world.State.Ships[Player].Port=="yuegang";
         fleet.Act(world);
         if(watchedYuegang)WatchYuegangDepartures(firstReceipt);
-        if(!world.Apply(new(Player,"tick")).Ok)throw new InvalidOperationException("時間沒有前進。");
+        if(!world.Apply(new(Player,survey?"survey-watch":"tick")).Ok)throw new InvalidOperationException("時間沒有前進。");
         if(world.Day<=FirstFreeSailingDay)return;
         foreach(var (id,pilot) in buyers)
         {
