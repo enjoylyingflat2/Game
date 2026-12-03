@@ -37,7 +37,7 @@ public class FreeVoyageTests
         Assert.Equal(before.Supplies+5,v.Status.Supplies);
         foreach(var port in v.Ports.Where(p=>p.Id!="tayouan"&&p.Id!="yuegang"))
         {
-            if(v.Status.Supplies<v.DaysTo(port)) Assert.True(v.Refill(120-v.Status.Supplies).Ok);
+            if(v.Status.Supplies<v.DaysTo(port.Id)) Assert.True(v.Refill(120-v.Status.Supplies).Ok);
             SailTo(v,port.Id);
         }
         Assert.Equal(new[]{"hoian","macau","manila","nagasaki","tayouan","yuegang"},v.Visits.Select(x=>x.Port).Distinct().Order().ToArray());
