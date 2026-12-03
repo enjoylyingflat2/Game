@@ -5,6 +5,11 @@ const PHASES := ["title", "quotes", "cargo", "departure", "encounter", "reroute"
 var shot_path := ""
 var settlement_path := ""
 var clean_opening: Array = []
+var first_round := "orders"
+var first_seed := 1625
+var explicit_seed := false
+var first_near_quote := ""
+var first_far_quote := ""
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -60,7 +65,7 @@ func _take_screenshot(path: String) -> bool:
 func _action(index: int) -> Button:
 	return current_scene.get_node_or_null("%%Orders/Action%d" % index) as Button
 
-func _play(use_mouse: bool, target: String, crates: int) -> bool:
+func _play(use_mouse: bool, target: String, crates: int, round_id: String, seed: int) -> bool:
 	var before := ""
 	var case_name := "mouse" if use_mouse else "keyboard"
 	for expected in PHASES:
@@ -74,6 +79,9 @@ func _play(use_mouse: bool, target: String, crates: int) -> bool:
 			_fail("看不到新階段的可讀文字：" + phase)
 			return false
 		before = dispatch.text
+		if current_scene.get_meta("round_key","") != round_id or current_scene.get_meta("round_seed",0) != seed:
+			_fail("局別／種子與可重播設定不同：" + str([round_id,seed]))
+			return false
 		if phase == "quotes":
 			if clean_opening.is_empty():
 				clean_opening = _state()
@@ -84,18 +92,30 @@ func _play(use_mouse: bool, target: String, crates: int) -> bool:
 				_fail("新一趟沒有重設現金、貨物、時間和補給")
 				return false
 			else:
-				print("WALK_RESTART_OK ", _state())
+				print("WALK_RESTART_OK ", round_id, "/", seed, " ", _state())
 		if phase == "departure" and (current_scene.get_meta("cargo_units", -1) != crates or
 			current_scene.get_meta("cash_cents", -1) >= clean_opening[0]):
 			_fail("選的貨沒有實際裝船扣款")
 			return false
 		if phase == "reroute":
+			var current_quotes: Array[String] = []
 			for place in ["TaiouanCard", "ManilaCard"]:
 				var card := current_scene.find_child(place, true, false) as PanelContainer
 				var evidence := card.find_child("QuoteEvidence", true, false) as Label if card else null
 				if not evidence or not evidence.is_visible_in_tree() or not evidence.text.contains("帶來") or not evidence.text.contains("第"):
 					_fail("選航向時缺少報價日期／來源：" + place)
 					return false
+				var bid := card.find_child("RouteBid", true, false) as Label
+				if not bid or not bid.is_visible_in_tree() or not bid.text.contains("→"):
+					_fail("看不到兩封實際舊／新報價：" + place)
+					return false
+				current_quotes.push_back(bid.text)
+			if use_mouse:
+				first_near_quote = current_quotes[0]
+				first_far_quote = current_quotes[1]
+			elif first_near_quote == current_quotes[0] and first_far_quote == current_quotes[1]:
+				_fail("第二趟行情沒有變，重玩未換局")
+				return false
 			if use_mouse and not shot_path.is_empty():
 				if not await _take_screenshot(shot_path):
 					return false
@@ -106,7 +126,8 @@ func _play(use_mouse: bool, target: String, crates: int) -> bool:
 			if not bool(current_scene.get_meta("finished", false)) or current_scene.get_meta("arrived", "") != target or 				current_scene.get_meta("cargo_units", -1) != 0 or not dispatch.text.contains("淨利"):
 				_fail("結算缺少已完成的航程／貨物／淨利")
 				return false
-			print("WALK_ROUTE_OK ", target, " ", case_name, " ", crates, " crates")
+			print("WALK_ROUTE_OK ", target, " ", case_name, " ", crates, " crates ",
+				round_id, "/", seed, " net_cents=", current_scene.get_meta("net_cents",0))
 			if use_mouse and not settlement_path.is_empty():
 				if not await _take_screenshot(settlement_path):
 					return false
@@ -143,14 +164,33 @@ func _run() -> void:
 			shot_path = arg.trim_prefix("--screenshot=")
 		elif arg.begins_with("--settlement="):
 			settlement_path = arg.trim_prefix("--settlement=")
+		elif arg.begins_with("--demo-scenario="):
+			first_round = arg.trim_prefix("--demo-scenario=")
+		elif arg.begins_with("--demo-seed="):
+			first_seed = int(arg.trim_prefix("--demo-seed="))
+			explicit_seed = true
+	if first_round not in ["orders", "ordinary"]:
+		_fail("不支援的測試局別：" + first_round)
+		return
+	if first_round == "ordinary" and not explicit_seed:
+		first_seed = 1626
 	var scene := str(ProjectSettings.get_setting("application/run/main_scene",""))
 	if scene.is_empty() or change_scene_to_file(scene) != OK:
 		_fail("無法載入遊戲入口")
 		return
 	await scene_changed
-	if not await _play(true,"tayouan",3):
+	var first_destination := "tayouan" if first_round == "orders" else "manila"
+	var second_destination := "manila" if first_round == "orders" else "tayouan"
+	var second_round := "ordinary" if first_round == "orders" else "orders"
+	var second_seed := -2147483648 if first_seed == 2147483647 else first_seed + 1
+	if not await _play(true,first_destination,3,first_round,first_seed):
 		return
-	if not await _play(false,"manila",1):
+	if not await _play(false,second_destination,1,second_round,second_seed):
 		return
+	var third_seed := -2147483648 if second_seed == 2147483647 else second_seed + 1
+	if current_scene.get_meta("round_key","") != first_round or current_scene.get_meta("round_seed",0) != third_seed:
+		_fail("再次回標題時未遞增種子")
+		return
+	print("WALK_NEXT_ROUND ", first_round, "/", third_seed)
 	print("WALKTHROUGH_OK 2/2 + restart")
 	quit(0)

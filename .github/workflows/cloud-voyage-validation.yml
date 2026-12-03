@@ -22,7 +22,7 @@ jobs:
         run: dotnet build src/Voyage.slnx
       - name: 執行測試
         run: |
-          dotnet test src/Voyage.slnx --no-build --logger 'console;verbosity=normal' --logger trx --results-directory artifacts/test
+          dotnet test src/Voyage.slnx --no-build --logger 'console;verbosity=detailed' --logger trx --results-directory artifacts/test
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET
           reports = list(pathlib.Path("artifacts/test").glob("*.trx"))
@@ -76,12 +76,11 @@ jobs:
           retention-days: 7
 
   windows-demo:
-    name: Windows x64 試玩包（補充交付）
+    name: Windows x64 可下載試玩包
     if: startsWith(github.event.head_commit.message, '交付首航 Demo')
     needs: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 12
-    continue-on-error: true
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -110,3 +109,35 @@ jobs:
           path: preview/windows-x64/
           if-no-files-found: error
           retention-days: 14
+
+  windows-start:
+    name: 用 Windows 啟動打包後的遊戲
+    if: startsWith(github.event.head_commit.message, '交付首航 Demo')
+    needs: windows-demo
+    runs-on: windows-2025
+    timeout-minutes: 6
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c80934
+        with:
+          name: Voyage-Demo-Windows-x64
+          path: preview/windows-x64
+      - name: 直接執行 ZIP 內的 Voyage.exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $folder = (Resolve-Path 'preview/windows-x64').Path
+          $program = Join-Path $folder 'Voyage.exe'
+          $report = Join-Path $folder 'smoke.log'
+          $process = Start-Process -FilePath $program -WorkingDirectory $folder -ArgumentList '--headless','--quit-after','90','--log-file','smoke.log' -PassThru
+          if (-not $process.WaitForExit(45000)) {
+            $process.Kill()
+            throw 'The exported Windows app did not exit after 90 frames.'
+          }
+          if (-not (Test-Path $report)) { throw 'The exported Windows app did not write its log.' }
+          Get-Content $report
+          if ($process.ExitCode -ne 0) { throw "The exported Windows app exited with $($process.ExitCode)." }
+          $log = Get-Content $report -Raw
+          if ($log -notmatch '(?m)^VOYAGE_DEMO_TITLE_READY\s*$' -or $log -match '(?m)^(SCRIPT ERROR|ERROR):') {
+            throw 'The exported app did not start its C# title scene cleanly.'
+          }
+          Write-Host 'WINDOWS_DEMO_START_OK'
