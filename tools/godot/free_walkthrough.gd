@@ -748,6 +748,32 @@ func _test_origin_and_archive() -> bool:
 	print("FREE_ORIGIN_AND_PAPER_ARCHIVE_OK")
 	return await _do("ReturnTitle")
 
+func _test_deck_lens() -> bool:
+	if not await _click(current_scene.get_node_or_null("%Orders/Action0") as Button):
+		return false
+	free=current_scene.get_node_or_null("FreeView") as Control
+	if not free or not await _leave_landing() or not await _do("Port_tayouan") or not await _do("SailButton"):
+		return false
+	if not await _do("PauseButton"):
+		return false
+	var date:=int(free.get_meta("day",0))
+	var located:=_location()
+	if not await _do("DeckSwitch") or not bool(free.get_meta("deck_active",false)) or not bool(free.get_meta("deck_art_ready",false)):
+		_fail("航行中開甲板應看得到實際裝入的水彩船艏")
+		return false
+	if _location()!=located or int(free.get_meta("day",0))!=date:
+		_fail("暫停時換視角不應改航路或耗時")
+		return false
+	if not await _shot("11-前甲板水彩"):
+		return false
+	_key(KEY_K)
+	await _settle()
+	if bool(free.get_meta("deck_active",true)) or not _button("Port_tayouan").is_visible_in_tree():
+		_fail("K 應回到可點的航線圖")
+		return false
+	print("FREE_DECK_LENS_ACTUAL_INPUT_OK")
+	return await _do("ReturnTitle")
+
 func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--screenshots="):
@@ -983,6 +1009,8 @@ func _run() -> void:
 	if not await _test_optional_survey():
 		return
 	if not await _test_origin_and_archive():
+		return
+	if not await _test_deck_lens():
 		return
 	print("FREE_WALKTHROUGH_OK")
 	quit(0)

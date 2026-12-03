@@ -102,6 +102,7 @@ public partial class FreeSailingView : Control
         account.HorizontalAlignment=HorizontalAlignment.Center;
         pause=Act(top,"PauseButton","",ToggleSailing);
         speedButton=Act(top,"SpeedButton","",()=>{speed=speed==1?3:speed==3?8:1;Refresh();});
+        AddDeckSwitch(top);
         enterHarbor=Act(top,"YuegangEnterHarbor","入月港 [H]",EnterHarbor);
         details=Act(top,"DetailsToggle","船務 [D]",ToggleDetails);
         Act(top,"FullscreenToggle","全畫面 [F11]",()=>ToggleFullscreen());
@@ -120,6 +121,7 @@ public partial class FreeSailingView : Control
             Tavern=()=>Page("tavern"),Supplies=()=>Page("supplies"),Chart=ReturnChart,
             BackToDock=()=>{detailsOpen=false;tab="harbor";Refresh();DeskTop();},Visible=false};
         chartPanel.AddChild(landing);landing.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddDeckStage(chartPanel);
         drawer=new PanelContainer{Name="DetailsDrawer",CustomMinimumSize=new Vector2(366,0)};
         const string ledgerPaper="res://Art/Ui/ledger-paper-b.webp";
         if(ResourceLoader.Exists(ledgerPaper)&&GD.Load<Texture2D>(ledgerPaper) is {} paneArt)
@@ -302,14 +304,14 @@ public partial class FreeSailingView : Control
             Refresh();
         });
     }
-    void Select(string id){port=id;landing.Hide();Page("harbor");}
+    void Select(string id){port=id;deckOpen=false;landing.Hide();Page("harbor");}
     void EnterHarbor()
     {
         string here=Game.Status.Port;
         if(!YuegangHarborView.Supports(here))return;
         landing.Present(here,false);detailsOpen=false;tab="harbor";picker.Close();Refresh();DeskTop();
     }
-    void ReturnChart(){landing.Hide();detailsOpen=false;tab="harbor";picker.Close();Refresh();DeskTop();}
+    void ReturnChart(){deckOpen=false;landing.Hide();detailsOpen=false;tab="harbor";picker.Close();Refresh();DeskTop();}
     void FillMaximum(bool buying)
     {
         var limits=Game.TradePreview(good,(int)quantity.Value);
@@ -456,7 +458,7 @@ public partial class FreeSailingView : Control
         while(phase>=1&&!paused){phase-=1;Game.Tick();ShowEvent();if(paused)phase=0;Refresh();}
         frame+=delta;if(frame>=.07){frame=0;UpdateShips();}
     }
-    void UpdateShips(){ships=Game.Ships(phase);chart.Ships=ships;chart.Course=Game.ActiveCourse(phase);chart.QueueRedraw();}
+    void UpdateShips(){ships=Game.Ships(phase);chart.Ships=ships;chart.Course=Game.ActiveCourse(phase);chart.QueueRedraw();DrawDeckMotion();}
     void Refresh()
     {
         var s=Game.Status;bool dock=s.Port.Length>0;
@@ -466,7 +468,7 @@ public partial class FreeSailingView : Control
         bool indoors=inHarbor&&YuegangHarborView.SupportsTavern(s.Port)&&tab=="tavern";
         landing.ToggleRoom(indoors,inHarbor&&tab=="market");
         if(!inHarbor&&(tab is "tavern" or "supplies"))tab="harbor";
-        chart.Visible=!inHarbor;sail.Visible=!inHarbor;
+        RefreshDeck(inHarbor);sail.Visible=!inHarbor;
         ArrangeStage(inHarbor);details.Text=detailsOpen?"收起 [D]":"船務 [D]";
         portTitle.Text="月港信局";
         foreach(var pair in tabButtons)pair.Value.SetPressedNoSignal(pair.Key==tab);
@@ -730,7 +732,8 @@ public partial class FreeSailingView : Control
         switch(k.Keycode){case Key.Space:if(!Game.AtSea)return;ToggleSailing();break;
         case Key.V:if(!Game.AtSea)return;ToggleSurveyWatch();break;
         case Key.F:speed=speed==1?3:speed==3?8:1;Refresh();break;
-        case Key.Escape:if(!landing.Visible)return;ReturnChart();break;
+        case Key.Escape:if(!landing.Visible&&!deckOpen)return;ReturnChart();break;
+        case Key.K:if(!Game.AtSea)return;ToggleDeck();break;
         case Key.H:if(!YuegangHarborView.Supports(Game.Status.Port)||landing.Visible)return;EnterHarbor();break;
         case Key.D:ToggleDetails();break;case Key.L:Page("journal");break;
         case Key.J:if(recentCrossing is null)return;ReadCrossing();break;
