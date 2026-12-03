@@ -538,7 +538,7 @@ public partial class FreeSailingView : Control
         var chosen=Game.Manifest().First(g=>g.Id==cargo);
         var q=local?clue?.Lead:Game.CompareReports(cargo).FirstOrDefault(r=>r.BidCents.HasValue);
         tavernHeading.Text=local?"望潮酒館":"大員港邊酒館";
-        tavernName.Text=local?$"{clue?.Keeper}｜「先看報的日子。」":"林淺｜「鹿皮要過秤。船報嘛，先看哪天寫的。」";
+        tavernName.Text=local?$"{clue?.Keeper}｜「先看報的日子。」":"林淺｜「皮要過秤，船報要看日子。」";
         string subject=lookInHold&&chosen.Held>0?$"船上有 {chosen.Name} {chosen.Held} 件。":$"想找{chosen.Name}的買家？";
         tavernQuote.Text=q?.BidCents is int bid
             ?$"{subject}\n{q.PortName} 的舊報：每件收 {Money(bid)}。\n{q.Date} ・ {q.Source}\n約 {q.DaysToPort} 天；到港時報齡 {q.AgeAtArrival} 天。"

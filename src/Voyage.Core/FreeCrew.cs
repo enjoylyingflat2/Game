@@ -20,12 +20,14 @@ public sealed partial class FreeVoyage
     }
 
     /// <summary>Compares only what this ship has already heard. It cannot disclose a live foreign bid.</summary>
-    public FreeCrewRoute? LinRoute(string good)
+    public FreeCrewRoute? LinRoute(string good)=>LinRoutes(good).FirstOrDefault();
+
+    public FreeCrewRoute[] LinRoutes(string good)
     {
-        if(!LinAboard)return null;
+        if(!LinAboard)return [];
         var ship=world.Observe(Player);
         int units=ship.Cargo.GetValueOrDefault(good);
-        if(units<=0)return null;
+        if(units<=0)return [];
         const int desiredReserve=5;
         FreeCrewRoute? Read(string port,Quote paper)
         {
@@ -39,9 +41,23 @@ public sealed partial class FreeVoyage
             return new(port,PortName(port),good,CargoName(good),units,Name(paper.Source),OfferDate(paper.Day),
                 world.Day-paper.Day+days,days,extra,ship.Supplies+extra-days,fuel,estimate,estimate-fuel);
         }
-        return ship.Known.Where(x=>ports.ContainsKey(x.Key))
-            .Select(x=>Read(x.Key,x.Value)).OfType<FreeCrewRoute>()
-            .OrderByDescending(x=>x.EstimateAfterSupplyCents).ThenBy(x=>x.ReportAgeAtArrival)
-            .ThenBy(x=>x.Port,StringComparer.Ordinal).FirstOrDefault();
+        return RankLinPapers(ship.Known.Where(x=>ports.ContainsKey(x.Key))
+            .Select(x=>Read(x.Key,x.Value)).OfType<FreeCrewRoute>());
+    }
+
+    internal static FreeCrewRoute[] RankLinPapers(IEnumerable<FreeCrewRoute> known)
+    {
+        var sorted=known.OrderByDescending(x=>x.EstimateAfterSupplyCents)
+            .ThenBy(x=>x.ReportAgeAtArrival).ThenBy(x=>x.SailingDays)
+            .ThenBy(x=>x.Port,StringComparer.Ordinal).ToArray();
+        if(sorted.Length==0)return [];
+        var high=sorted[0];
+        // If an almost equally rewarding paper is materially younger, say so first.
+        // Do not infer a future market or invent a large price discrepancy from a date.
+        var fresher=sorted.Where(r=>r.ReportAgeAtArrival<=high.ReportAgeAtArrival-7&&
+            high.EstimateAfterSupplyCents-r.EstimateAfterSupplyCents<=Math.Max(0,high.EstimateAfterSupplyCents)/10)
+            .OrderBy(r=>r.ReportAgeAtArrival).ThenByDescending(r=>r.EstimateAfterSupplyCents)
+            .ThenBy(r=>r.SailingDays).ThenBy(r=>r.Port,StringComparer.Ordinal).FirstOrDefault();
+        return fresher is null?[high]:[fresher,high];
     }
 }
