@@ -24,13 +24,21 @@ if grep -E "(ERROR):.*(focus_entered|tree_exited)|^SCRIPT ERROR:" "$log"; then
   exit 1
 fi
 grep -Fxq 'YUEGANG_LANDING_OK' "$log"
+grep -Fxq 'YUEGANG_INDOOR_OK' "$log"
+grep -Fxq 'TAYOUAN_LANDING_OK' "$log"
+grep -Eq '^FREE_BERTH_NOTE_(EMPTY|MARK [a-z]+)$' "$log"
 grep -Fxq 'YUEGANG_ARRIVAL_OK' "$log"
 grep -Fxq 'FREE_OFFER_PICK_OK' "$log"
+grep -Fxq 'FREE_CHART_INTERACTIONS_OK' "$log"
+grep -Fxq 'FREE_AMBIENT_CONTINUES_OK' "$log"
+grep -Fxq 'FREE_SUPPLY_PLAN_OK' "$log"
+grep -Fxq 'FREE_CARGO_ART_OK GoodSelector' "$log"
+grep -Fxq 'FREE_CARGO_ART_OK ReportGoodSelector' "$log"
 grep -Fxq 'FREE_WALKTHROUGH_OK' "$log"
 grep -Eq '^FREE_OFFER_HANDOVER tayouan silk cost=[0-9]+ paid=[0-9]+$' "$log"
 grep -Eq '^FREE_OFFER_HANDOVER manila sugar cost=[0-9]+ paid=[0-9]+$' "$log"
 if [[ -n "${screenshot_dir:-}" ]]; then
   grep -Fxq 'FREE_CHART_VIEWPORT 1280x720 EDGES_OK' "$log"
   grep -Fxq 'FREE_CHART_VIEWPORT 1280x800 EDGES_OK' "$log"
-  for screenshot in 海圖-1280x720 海圖-1280x800 00-月港水彩入口 01b-月港酒館 01-月港 02-航行 02b-海上換貨 03-大員 04-船傳商情 05-生絲船單-出發 05-生絲船單-交貨 06-蔗糖船單-出發 06-蔗糖船單-交貨 07-回到月港; do test -s "$screenshot_dir/$screenshot.png"; done
+  for screenshot in 海圖-1280x720 海圖-1280x800 00-月港水彩入口 00b-海圖船名 01b-月港酒館 01c-八種水彩貨圖 01-月港 02-航行 02b-海上換貨 03-大員 04-船傳商情 05-生絲船單-出發 05-生絲船單-交貨 06-蔗糖船單-出發 06-蔗糖船單-交貨 07-回到月港; do test -s "$screenshot_dir/$screenshot.png"; done
 fi

@@ -21,6 +21,13 @@ public partial class FirstVoyageView : Control
     VBoxContainer _detail=null!;
     HBoxContainer _orders=null!;
     readonly Label[] _stamps=new Label[Stages.Length];
+    TextureRect? _cover;
+    PanelContainer _paper=null!;
+    Control _margins=null!,_masthead=null!,_stageStrip=null!;
+    SystemFont? _coverFace;
+    Texture2D? _captainPortrait;
+    bool _coverMode;
+    const string CoverPath="res://Art/Intro/cover-b.webp";
 
     public override void _Ready()
     {
@@ -28,7 +35,13 @@ public partial class FirstVoyageView : Control
         _kicker=GetNode<Label>("%Kicker");_heading=GetNode<Label>("%Heading");
         _dispatch=GetNode<Label>("%Dispatch");_status=GetNode<Label>("%Status");
         _detail=GetNode<VBoxContainer>("%Detail");_orders=GetNode<HBoxContainer>("%Orders");
-        GetNode<PanelContainer>("%Paper").AddThemeStyleboxOverride("panel",Box(Paper,Stroke,1,3,0,0));
+        _paper=GetNode<PanelContainer>("%Paper");
+        _margins=GetNode<Control>("Margins");
+        _masthead=GetNode<Control>("Margins/Body/Masthead");
+        _stageStrip=GetNode<Control>("%Stages");
+        PrepareCover();
+        const string captainPath="res://Art/People/ji-xingzhou-portrait-b.webp";
+        if(ResourceLoader.Exists(captainPath))_captainPortrait=GD.Load<Texture2D>(captainPath);
         _kicker.AddThemeColorOverride("font_color",Red);
         _heading.AddThemeColorOverride("font_color",DarkInk);
         _dispatch.AddThemeColorOverride("font_color",QuietInk);
@@ -49,6 +62,40 @@ public partial class FirstVoyageView : Control
             GD.Print("VOYAGE_DEMO_TITLE_READY");
         }
         catch(Exception e){ShowFailure(e);}
+    }
+
+    void PrepareCover()
+    {
+        _paper.AddThemeStyleboxOverride("panel",Box(Paper,Stroke,1,3,0,0));
+        if(!ResourceLoader.Exists(CoverPath)||GD.Load<Texture2D>(CoverPath) is not {} paint)return;
+        _cover=new TextureRect { Name="WatercolorCover",Texture=paint,Visible=false,
+            MouseFilter=MouseFilterEnum.Ignore,ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode=TextureRect.StretchModeEnum.KeepAspectCovered };
+        AddChild(_cover);MoveChild(_cover,0);
+        _cover.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _coverFace=new SystemFont { FontNames=["Noto Serif CJK TC","PMingLiU","Songti TC","Microsoft JhengHei","Noto Sans CJK TC"] };
+        GD.Print("VOYAGE_COVER_ART_READY");
+    }
+
+    void LayoutTitle(bool title)
+    {
+        _coverMode=title&&_cover!=null;
+        if(_cover!=null)_cover.Visible=_coverMode;
+        _margins.OffsetLeft=_coverMode?61:32;
+        _margins.OffsetTop=_coverMode?108:20;
+        _margins.Show();
+        _masthead.Visible=_stageStrip.Visible=_chart.Visible=!_coverMode;
+        _paper.SizeFlagsHorizontal=_coverMode?SizeFlags.ShrinkBegin:SizeFlags.ExpandFill;
+        _paper.SizeFlagsVertical=_coverMode?SizeFlags.ShrinkBegin:SizeFlags.Fill;
+        _paper.CustomMinimumSize=new Vector2(_coverMode?464:530,0);
+        _paper.AddThemeStyleboxOverride("panel",_coverMode
+            ?Box(Colors.Transparent,Colors.Transparent,0,0,0,0)
+            :Box(Paper,Stroke,1,3,0,0));
+        _kicker.AddThemeColorOverride("font_color",_coverMode?new Color("#714536"):Red);
+        _heading.AddThemeColorOverride("font_color",_coverMode?Night:DarkInk);
+        _dispatch.AddThemeColorOverride("font_color",_coverMode?Night:QuietInk);
+        if(_coverMode&&_coverFace!=null)_heading.AddThemeFontOverride("font",_coverFace);
+        else _heading.RemoveThemeFontOverride("font");
     }
 
     static Label Words(string text,int size,Color color)
@@ -87,18 +134,22 @@ public partial class FirstVoyageView : Control
     }
     void ShowTitle()
     {
-        _trip=null;Clear(_detail);MarkSteps(-1);
+        _trip=null;LayoutTitle(true);Clear(_detail);MarkSteps(-1);
         SetMeta("stage_id","title");SetMeta("finished",false);SetMeta("arrived","");
         SetMeta("cash_cents",-1);SetMeta("cargo_units",0);SetMeta("day",-1);SetMeta("supplies",-1);
         SetMeta("round_key",_round.Key);SetMeta("round_seed",_round.Seed);SetMeta("net_cents",0);
         _chart.ShowRoute("title","");
-        _kicker.Text="月港信局    ／    一封海上來信";
+        _kicker.Text=_coverMode?"東海與南洋　　海商手記":"月港信局    ／    一封海上來信";
         _heading.Text="月港信局";
-        _heading.AddThemeFontSizeOverride("font_size",56);
-        _dispatch.Text="潮起月港，今日往何處去？";
+        _heading.AddThemeFontSizeOverride("font_size",_coverMode?76:56);
+        _dispatch.Text=_coverMode?"趁漲潮離港。下一封信，海上才知道。":"潮起月港，今日往何處去？";
         _dispatch.AddThemeFontSizeOverride("font_size",23);
-        _detail.AddChild(Words("選港、挑貨，從月港起錨。",22,DarkInk));
-        _detail.AddChild(Words("第一次掌舵，可先走一趟首航教學。",16,QuietInk));
+        if(_coverMode)_detail.AddChild(Words("於六港之間買貨、競價、追趕一張還來得及的船單。",16,Night));
+        else
+        {
+            _detail.AddChild(Words("選港、挑貨，從月港起錨。",22,DarkInk));
+            _detail.AddChild(Words("第一次掌舵，可先走一趟首航教學。",16,QuietInk));
+        }
         _status.Text="六港商路　｜　季風與信船";
         SetActions(["自由航行","首航教學"],i=>{if(i==1)StartVoyage(0);else OpenFree();});
         ExportInputTrace.Hits(this,_orders.GetNode<Button>("Action0"));
@@ -111,11 +162,11 @@ public partial class FirstVoyageView : Control
             var view=new FreeSailingView {Name="FreeView", Game=new FreeVoyage(WorldResources.DefaultJson(),seed),
                 ToggleFullscreen=ToggleGameWindow};
             SetMeta("free_seed",seed);
-            view.Leave=()=>{RemoveChild(view);view.QueueFree();GetNode<Control>("Margins").Show();ShowTitle();};
-            GetNode<Control>("Margins").Hide();SetMeta("stage_id","free");AddChild(view);
+            view.Leave=()=>{RemoveChild(view);view.QueueFree();ShowTitle();};
+            _margins.Hide();if(_cover!=null)_cover.Hide();SetMeta("stage_id","free");AddChild(view);
             view.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         }
-        catch(Exception e){GetNode<Control>("Margins").Show();ShowFailure(e);}
+        catch(Exception e){ShowFailure(e);}
     }
     static int FreeSeed()
     {
@@ -152,7 +203,7 @@ public partial class FirstVoyageView : Control
     }
     void ShowFailure(Exception e)
     {
-        _trip=null;SetMeta("stage_id","error");SetMeta("finished",false);
+        _trip=null;LayoutTitle(false);SetMeta("stage_id","error");SetMeta("finished",false);
         Clear(_detail); _heading.Text="無法開啟航海簿"; _dispatch.Text=$"請確認遊戲資料與版本。\n{e.Message}";
         SetActions(["回標題"],_=>ShowTitle());GD.PushError(e.ToString());
     }
@@ -165,6 +216,7 @@ public partial class FirstVoyageView : Control
     }
     void Refresh()
     {
+        if(_coverMode)LayoutTitle(false);
         var trip=_trip??throw new InvalidOperationException("尚未開始首航");
         var d=trip.Dashboard;var stage=trip.StageId;
         SetMeta("stage_id",stage);SetMeta("finished",trip.Finished);SetMeta("arrived",trip.ArrivalPortId);
@@ -181,7 +233,8 @@ public partial class FirstVoyageView : Control
         switch(stage)
         {
             case "quotes":
-                _detail.AddChild(Words("先看報價是第幾天的，再想離靠岸還有多遠。",16,Red));break;
+                AddCaptainOpening();
+                break;
             case "cargo":
                 _detail.AddChild(Words($"空艙 {d.FreeCapacity} 件   ／   可用現金 {Money(d.CashCents)}",18,DarkInk));break;
             case "departure":
@@ -220,6 +273,25 @@ public partial class FirstVoyageView : Control
         }
         SetActions(trip.Finished?["再玩一趟"]:trip.Actions,Click);
     }
+    void AddCaptainOpening()
+    {
+        if(_captainPortrait==null)
+        {
+            _detail.AddChild(Words("先看報價是第幾天的，再想離靠岸還有多遠。",16,Red));
+            return;
+        }
+        var row=new HBoxContainer{Name="CaptainOpening"};
+        row.AddThemeConstantOverride("separation",14);
+        _detail.AddChild(row);
+        row.AddChild(new TextureRect{Name="CaptainPortrait",Texture=_captainPortrait,
+            CustomMinimumSize=new Vector2(138,176),MouseFilter=MouseFilterEnum.Ignore,
+            ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,StretchMode=TextureRect.StretchModeEnum.KeepAspectCentered});
+        var copy=new VBoxContainer{SizeFlagsHorizontal=SizeFlags.ExpandFill,SizeFlagsVertical=SizeFlags.ShrinkCenter};
+        row.AddChild(copy);
+        copy.AddChild(Words("紀行舟　／　海信號船長",18,Red));
+        copy.AddChild(Words("「先看報價是第幾天的，再想離靠岸還有多遠。」",17,DarkInk));
+    }
+
     void Row(string label,string value,bool accent=false)
     {
         Color color=accent?Red:DarkInk;
@@ -269,6 +341,16 @@ public partial class FirstVoyageView : Control
             b.AddThemeColorOverride("font_hover_color",primary?White:DarkInk);
             b.AddThemeColorOverride("font_focus_color",primary?White:DarkInk);
             b.AddThemeColorOverride("font_pressed_color",White);
+            if(_coverMode)
+            {
+                var quiet=new Color(.94f,.89f,.76f,.9f);
+                b.AddThemeStyleboxOverride("normal",Box(primary?RedDark:quiet,new Color("#ba9f6d"),1,7,14,5));
+                b.AddThemeStyleboxOverride("hover",Box(primary?Red:Paper,Brass,2,7,14,5));
+                b.AddThemeStyleboxOverride("focus",Box(Colors.Transparent,new Color("#fbf3d9"),2,8,0,0));
+                b.AddThemeColorOverride("font_color",primary?White:DarkInk);
+                b.AddThemeColorOverride("font_hover_color",primary?White:DarkInk);
+                b.AddThemeColorOverride("font_focus_color",primary?White:DarkInk);
+            }
             b.Pressed+=()=>action(index);
             _orders.AddChild(b);buttons[i]=b;
         }

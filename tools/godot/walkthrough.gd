@@ -74,6 +74,10 @@ func _play(use_mouse: bool, target: String, crates: int, round_id: String, seed:
 		if phase != expected:
 			_fail("%s：預期 %s，實際 %s" % [case_name, expected, phase])
 			return false
+		var cover := current_scene.get_node_or_null("WatercolorCover") as TextureRect
+		if not cover or cover.is_visible_in_tree() != (phase == "title"):
+			_fail("水彩封面出現在錯誤階段：" + phase)
+			return false
 		var dispatch := current_scene.get_node("%Dispatch") as Label
 		if not dispatch or dispatch.text.strip_edges().is_empty() or dispatch.text == before:
 			_fail("看不到新階段的可讀文字：" + phase)
@@ -83,6 +87,14 @@ func _play(use_mouse: bool, target: String, crates: int, round_id: String, seed:
 			_fail("局別／種子與可重播設定不同：" + str([round_id,seed]))
 			return false
 		if phase == "quotes":
+			var chapter_chart := current_scene.get_node_or_null("%Chart") as Control
+			var captain := current_scene.find_child("CaptainPortrait",true,false) as TextureRect
+			if not chapter_chart or not chapter_chart.get_meta("watercolor_ready",false) or not captain or not captain.texture or not captain.is_visible_in_tree():
+				_fail("首航沒有載入水彩航線與紀行舟肖像")
+				return false
+			if use_mouse and not shot_path.is_empty():
+				if not await _take_screenshot(shot_path.get_basename() + "-紀行舟.png"):
+					return false
 			if clean_opening.is_empty():
 				clean_opening = _state()
 				if clean_opening[0] <= 0 or clean_opening[1] != 0 or clean_opening[3] <= 0:
@@ -179,6 +191,18 @@ func _run() -> void:
 		_fail("無法載入遊戲入口")
 		return
 	await scene_changed
+	await _settle_layout()
+	var cover := current_scene.get_node_or_null("WatercolorCover") as TextureRect
+	if not cover or not cover.is_visible_in_tree() or not cover.texture or cover.texture.get_width() < 1280:
+		_fail("正確寬度的水彩封面未載入標題")
+		return
+	if not cover.get_global_rect().encloses(root.get_visible_rect()):
+		_fail("水彩封面沒有填滿視窗")
+		return
+	print("WALK_WATERCOLOR_COVER_OK ", cover.texture.get_size())
+	if not shot_path.is_empty():
+		if not await _take_screenshot(shot_path.get_basename() + "-水彩標題.png"):
+			return
 	var first_destination := "tayouan" if first_round == "orders" else "manila"
 	var second_destination := "manila" if first_round == "orders" else "tayouan"
 	var second_round := "ordinary" if first_round == "orders" else "orders"

@@ -2,7 +2,9 @@ extends SceneTree
 
 # This harness never invokes a C# method or emits a Button signal directly.
 var folder := ""
+var cargo_picture_seen: Dictionary={}
 var free: Control
+var ambient_unpaused := false
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -99,6 +101,20 @@ func _choose(id: String, index: int, check_mixed: bool=false) -> bool:
 			_fail("海上商情沒有可選的混裝貨物")
 			return false
 	var prefix := "MarketChoice" if id=="GoodSelector" else "ReportChoice"
+	if not cargo_picture_seen.get(id,false):
+		var opener := _button(id)
+		if not opener or not opener.icon or opener.icon.get_size()!=Vector2(128,128):
+			_fail("貨物選擇按鈕欠水彩圖示："+id)
+			return false
+		for n in 8:
+			var cargo := _button(prefix+str(n))
+			if not cargo or not cargo.icon or cargo.icon.get_size()!=Vector2(128,128):
+				_fail("八種貨之一沒有實際載入圖示："+prefix+str(n))
+				return false
+		if id=="GoodSelector" and not await _shot("01c-八種水彩貨圖"):
+			return false
+		cargo_picture_seen[id]=true
+		print("FREE_CARGO_ART_OK ",id)
 	if not await _keyboard_accept(prefix+str(index)):
 		return false
 	if panel.is_visible_in_tree():
@@ -143,6 +159,52 @@ func _shot(name: String) -> bool:
 		return false
 	print("FREE_SCREENSHOT ",name)
 	return true
+
+func _check_chart_interactions() -> bool:
+	var atlas := free.find_child("SeaAtlas",true,false) as Control
+	if not atlas or not atlas.is_visible_in_tree() or not free.has_meta("chart_width"):
+		_fail("找不到實際水彩海圖尺寸")
+		return false
+	var rect := atlas.get_global_rect()
+	var width := float(free.get_meta("chart_width"))
+	var day := int(free.get_meta("day",-1))
+	var cash := int(free.get_meta("cash_cents",-1))
+	var destination := str(free.get_meta("destination",""))
+	if not await _do("DetailsToggle"):
+		return false
+	if not bool(free.get_meta("details_open",false)) or not atlas.get_global_rect().is_equal_approx(rect) or not is_equal_approx(float(free.get_meta("chart_width")),width):
+		_fail("打開抽屜不應擠壓海圖")
+		return false
+	if not await _do("DetailsToggle"):
+		return false
+	if bool(free.get_meta("details_open",true)) or not atlas.get_global_rect().is_equal_approx(rect):
+		_fail("收起抽屜不應移動海圖")
+		return false
+	if not await _click(free.find_child("Ship_player",true,false) as Control):
+		return false
+	if free.get_meta("inspected_ship","")!="player":
+		_fail("點擊玩家船應釘選該船")
+		return false
+	if not await _shot("00b-海圖船名"):
+		return false
+	if not await _click(free.find_child("Ship_player",true,false) as Control):
+		return false
+	if free.get_meta("inspected_ship","missing")!="":
+		_fail("再次點擊同一艘船應解除釘選")
+		return false
+	if int(free.get_meta("day",-1))!=day or int(free.get_meta("cash_cents",-1))!=cash or free.get_meta("destination","")!=destination:
+		_fail("看船與切換抽屜不得耗時、扣銀或改航向")
+		return false
+	print("FREE_CHART_INTERACTIONS_OK")
+	return true
+
+func _sample_ambient(previous: int) -> int:
+	var count := int(free.get_meta("ambient_crossings",0))
+	if count>previous and not bool(free.get_meta("last_crossing_decision",true)) and not bool(free.get_meta("paused",true)) and free.get_meta("port","") == "":
+		if not ambient_unpaused and not folder.is_empty():
+			call_deferred("_shot","02c-過船不停航")
+		ambient_unpaused = true
+	return count
 
 func _check_chart_layout() -> bool:
 	if not bool(free.get_meta("chart_art_ready",false)):
@@ -227,17 +289,78 @@ func _yuegang_landing() -> bool:
 	if int(free.get_meta("cash_cents",0))>=cash or int(free.get_meta("supplies",0))!=supplies+5 or int(free.get_meta("day",-1))!=day:
 		_fail("補給沒有以現銀購買五日份")
 		return false
-	if not await _leave_landing() or not await _check_chart_layout() or not await _do("YuegangEnterHarbor"):
+	if not await _leave_landing() or not await _check_chart_layout() or not await _check_chart_interactions() or not await _do("YuegangEnterHarbor"):
 		return false
 	if not bool(free.get_meta("harbor_landing",false)):
 		_fail("停泊月港時無法從海圖返回港景")
 		return false
 	return true
 
+func _read_berth_note(day: int, cash: int) -> bool:
+	if not await _do("BerthNotes"):
+		return false
+	var note := free.find_child("BerthNote",true,false) as Label
+	if not bool(free.get_meta("rival_note_visible",false)) or not note or not note.is_visible_in_tree():
+		_fail("酒館沒有打開離港紙條")
+		return false
+	if int(free.get_meta("rival_note_count",-1))==0:
+		var unavailable := _button("MarkRivalBerth")
+		if not note.text.contains("沒見到") or (unavailable and unavailable.is_visible_in_tree() and not unavailable.disabled):
+			_fail("沒有競商消息時，不得製造可標記的紙條")
+			return false
+		print("FREE_BERTH_NOTE_EMPTY")
+	else:
+		var port := str(free.get_meta("rival_note_port",""))
+		if port in ["","yuegang"] or not note.text.contains("可能改道") or not await _do("MarkRivalBerth"):
+			_fail("離港紙條沒有可用的當時意向")
+			return false
+		if free.get_meta("selected_port","")!=port or bool(free.get_meta("harbor_landing",true)):
+			_fail("紙條應在海圖標記其實際記錄港口")
+			return false
+		print("FREE_BERTH_NOTE_MARK ",port)
+		if not await _do("YuegangEnterHarbor") or not await _do("YuegangTavern"):
+			return false
+	if int(free.get_meta("day",-1))!=day or int(free.get_meta("cash_cents",-1))!=cash or free.get_meta("destination","missing")!="":
+		_fail("閱讀或標記離港紙條不應耗時、付錢或出航")
+		return false
+	return true
+
+func _tayouan_landing() -> bool:
+	if not bool(free.get_meta("harbor_landing",false)) or free.get_meta("harbor_port","")!="tayouan" or not bool(free.get_meta("harbor_art_ready",false)):
+		_fail("實際抵達大員應打開大員水彩港景")
+		return false
+	if not await _shot("03-大員"):
+		return false
+	if not await _do("TayouanSupplies"):
+		return false
+	var refill := _button("YuegangBuySupplies")
+	if not refill or not refill.is_visible_in_tree():
+		_fail("大員碼頭沒有打開真正的補給欄")
+		return false
+	if not await _do("TayouanTavern"):
+		return false
+	var clue := _button("TavernSilk")
+	if not clue or not clue.is_visible_in_tree() or bool(free.get_meta("indoor_tavern",false)):
+		_fail("大員酒館應打開實際線索欄，不應進入月港室內")
+		return false
+	if not await _do("TayouanMarket"):
+		return false
+	var buy := _button("BuyOne")
+	if not buy or not buy.is_visible_in_tree():
+		_fail("大員交易所沒有打開實際市場")
+		return false
+	print("TAYOUAN_LANDING_OK")
+	return true
+
 func _yuegang_tavern() -> bool:
 	var cash := int(free.get_meta("cash_cents",0))
 	var day := int(free.get_meta("day",-1))
-	if not await _do("YuegangTavern") or not await _do("TavernHold"):
+	if not await _do("YuegangTavern"):
+		return false
+	if not bool(free.get_meta("indoor_tavern",false)) or not bool(free.get_meta("harbor_tavern_art_ready",false)) or not bool(free.get_meta("keeper_art_ready",false)):
+		_fail("月港望潮酒館應同時顯示真正的室內與掌櫃肖像")
+		return false
+	if not await _do("TavernBackToDock") or bool(free.get_meta("indoor_tavern",true)) or not await _do("YuegangTavern") or not await _do("TavernHold"):
 		return false
 	if not str(free.get_meta("tavern_good","")) in ["silk","porcelain"]:
 		_fail("酒館沒有依目前貨艙顯示貨物線索")
@@ -253,6 +376,9 @@ func _yuegang_tavern() -> bool:
 		_fail("酒館商情日期與來源不完整")
 		return false
 	if not await _shot("01b-月港酒館"):
+		return false
+	print("YUEGANG_INDOOR_OK")
+	if not await _read_berth_note(day,cash):
 		return false
 	var mark := _button("TavernMarkPort")
 	if mark and mark.is_visible_in_tree() and not mark.disabled:
@@ -327,8 +453,10 @@ func _fulfill_offer(good: String, destination: String, units: int, shot: String)
 	if not await _leave_landing() or not await _do("SailButton"):
 		return false
 	var guard := Time.get_ticks_msec()+25000
+	var ambient := int(free.get_meta("ambient_crossings",0))
 	while free.get_meta("port","")=="" and Time.get_ticks_msec()<guard:
 		await process_frame
+		ambient = _sample_ambient(ambient)
 		if bool(free.get_meta("paused",false)) and free.get_meta("event_kind","")=="encounter":
 			if not await _do("PauseButton"):
 				return false
@@ -342,6 +470,38 @@ func _fulfill_offer(good: String, destination: String, units: int, shot: String)
 		_fail("靠港交貨現銀和貨物沒有真正對轉")
 		return false
 	print("FREE_OFFER_HANDOVER ",destination," ",good," cost=",buying," paid=",payout)
+	return true
+
+func _test_course_refill() -> bool:
+	if not await _leave_landing() or not await _do("Port_nagasaki") or not await _do("SailButton"):
+		return false
+	if free.get_meta("port","missing")!="" or free.get_meta("destination","")!="nagasaki":
+		_fail("補給驗收需要先實際航向長崎")
+		return false
+	var until := Time.get_ticks_msec()+25000
+	while free.get_meta("port","")=="" and Time.get_ticks_msec()<until:
+		await process_frame
+		if bool(free.get_meta("paused",false)) and free.get_meta("event_kind","")=="encounter":
+			if not await _do("PauseButton"):
+				return false
+	if free.get_meta("port","")!="nagasaki":
+		_fail("補給驗收未抵達長崎")
+		return false
+	if not await _do("Port_macau"):
+		return false
+	var need := int(free.get_meta("course_refill_days",0))
+	var before := int(free.get_meta("supplies",-1))
+	var cash := int(free.get_meta("cash_cents",-1))
+	var day := int(free.get_meta("day",-1))
+	if need<=0:
+		_fail("長崎去澳門應顯示補給缺口")
+		return false
+	if not await _do("SupplyForCourse"):
+		return false
+	if int(free.get_meta("supplies",-1))!=before+need or int(free.get_meta("cash_cents",-1))!=cash-need*6 or int(free.get_meta("day",-1))!=day or free.get_meta("port","")!="nagasaki" or free.get_meta("destination","missing")!="":
+		_fail("一鍵補足應精確加補給、按日扣銀，但不出港或耗時")
+		return false
+	print("FREE_SUPPLY_PLAN_OK")
 	return true
 
 func _run() -> void:
@@ -468,8 +628,10 @@ func _run() -> void:
 	var moved := false
 	var guard := Time.get_ticks_msec()+25000
 	var last_contact := -1
+	var ambient := int(free.get_meta("ambient_crossings",0))
 	while free.get_meta("port","")=="" and Time.get_ticks_msec()<guard:
 		await process_frame
+		ambient = _sample_ambient(ambient)
 		var now := int(free.get_meta("day",start_day))
 		if now>start_day and _location()!=start_point:
 			moved=true
@@ -485,10 +647,7 @@ func _run() -> void:
 	if arrival_day<=start_day or free.get_meta("event_kind","")!="arrival":
 		_fail("到港日期或自動暫停事件錯誤")
 		return
-	if bool(free.get_meta("harbor_landing",false)):
-		_fail("大員不應打開月港港景")
-		return
-	if not await _shot("03-大員"):
+	if not await _tayouan_landing():
 		return
 	if not await _do("MarketTab"):
 		return
@@ -540,14 +699,19 @@ func _run() -> void:
 		return
 	if not await _fulfill_offer("sugar","manila",5,"06-蔗糖船單"):
 		return
+	if bool(free.get_meta("harbor_landing",false)):
+		_fail("馬尼拉尚無港景，靠港應保留海圖")
+		return
 	if not await _do("HarborTab") or not await _do("Port_yuegang") or not await _do("SailButton"):
 		return
 	if free.get_meta("port","missing")!="" or free.get_meta("destination","")!="yuegang" or bool(free.get_meta("harbor_landing",false)):
 		_fail("離開馬尼拉後應先在海上往月港航行")
 		return
 	var return_deadline := Time.get_ticks_msec()+25000
+	ambient = int(free.get_meta("ambient_crossings",0))
 	while free.get_meta("port","")=="" and Time.get_ticks_msec()<return_deadline:
 		await process_frame
+		ambient = _sample_ambient(ambient)
 		if bool(free.get_meta("paused",false)) and free.get_meta("event_kind","")=="encounter":
 			if not await _do("PauseButton"):
 				return
@@ -558,8 +722,14 @@ func _run() -> void:
 	if not await _shot("07-回到月港"):
 		return
 	print("YUEGANG_ARRIVAL_OK")
+	if not await _test_course_refill():
+		return
 	if not await _do("ReturnTitle") or current_scene.get_meta("stage_id","")!="title":
 		_fail("完成兩張船單後應仍可回標題")
 		return
+	if not ambient_unpaused:
+		_fail("實際航行時未觀測到一個不暫停的無決策交會")
+		return
+	print("FREE_AMBIENT_CONTINUES_OK")
 	print("FREE_WALKTHROUGH_OK")
 	quit(0)

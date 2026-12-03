@@ -15,13 +15,18 @@ public sealed record FreeIntelRow(string Port,string PortName,bool Focused,int D
     string? Date,int? AgeNow,int? AgeAtArrival,string? Source);
 public sealed record FreeEvent(string Kind,string Message,int Day);
 public sealed record FreeVisit(string Port,string Name,int Day);
+public sealed record FreeEncounterChange(string CarrierId,string CarrierName,string Port,string PortName,
+    string Good,string GoodName,int Held,int BidCents,int? OldBidCents,string Date,int AgeNow,int AgeAtArrival,int EtaDays,
+    long? NominalLotDeltaCents,bool OnCourse,bool NeedsDecision,string? OldDate,int? OldAgeAtArrival);
+public sealed record FreeEncounterHint(string PartnerId,string PartnerName,FreeEncounterChange[] Changes,
+    FreeBuyerOffer[] NewOffers,bool NeedsDecision,string DecisionBuyerId);
 public sealed record FreeTavernClue(string Keeper,string Good,string GoodName,int Held,bool UsedHold,FreeIntelRow? Lead);
 public sealed record FreeBuyerOffer(string Good,string GoodName,int Units,long TotalCents,string BuyerName,
     string PostedDate,string DueDate,int DaysLeft,string Port,string PortName,int EtaDays,int Held,
     string State,bool CanDeliver,long? LocalMarketCents,string BuyerId,string Dispatch);
 
 /// <summary>The player and the autonomous ships use the same economy, route network and day clock.</summary>
-public sealed class FreeVoyage
+public sealed partial class FreeVoyage
 {
     public const int DefaultSeed=1628;
     const string Player="player";
@@ -75,6 +80,7 @@ public sealed class FreeVoyage
     public IReadOnlyList<FreeLane> Lanes { get; }
     public IReadOnlyList<FreeVisit> Visits=>visits.AsReadOnly();
     public FreeEvent? LastEvent { get; private set; }
+    public FreeEncounterHint? LastEncounter { get; private set; }
     public string? LastOfferResult { get; private set; }
     public bool AtSea=>world.State.Ships[Player].Port.Length==0;
     internal World RulesForTest=>world;
@@ -243,12 +249,12 @@ public sealed class FreeVoyage
 
     // A captain keeps the last physical copy from each buyer. A fresh remote contract does NOT
     // replace it. Days left, route length and our own manifest can be derived even while at sea.
-    public FreeBuyerOffer[] Offers()=>papers.Values.Where(o=>o.DueDay>=world.Day||o.Buyer==selectedBuyer)
-        .OrderBy(o=>o.Buyer,StringComparer.Ordinal).Select(Describe).ToArray();
+    public FreeBuyerOffer[] Offers()=>papers.Values.OrderBy(o=>o.DueDay<world.Day)
+        .ThenBy(o=>o.Buyer,StringComparer.Ordinal).Select(Describe).ToArray();
 
     public bool SelectOffer(string buyerId)
     {
-        if(!papers.TryGetValue(buyerId,out var sheet)||(sheet.DueDay<world.Day&&buyerId!=selectedBuyer))return false;
+        if(!papers.ContainsKey(buyerId))return false;
         selectedBuyer=buyerId;return true;
     }
 
@@ -298,7 +304,7 @@ public sealed class FreeVoyage
     {
         if(offer.DueDay<world.Day||papers.TryGetValue(offer.Buyer,out var existing)&&existing.PostedDay>=offer.PostedDay)return false;
         papers[offer.Buyer]=offer;
-        if(selectedBuyer.Length==0)selectedBuyer=offer.Buyer;
+        if(knownOffer is not {} current||current.DueDay<world.Day)selectedBuyer=offer.Buyer;
         return true;
     }
     private BuyerOffer[] DiscoverAtPort()
@@ -314,8 +320,11 @@ public sealed class FreeVoyage
     };
     private string ExplainMiss(string harbor)
     {
-        if(knownOffer is not {} offer||offer.Port!=harbor||world.Day<=offer.DueDay||!notedExpiry.Add(offer.Id))return "";
-        LastOfferResult=$"{Name(offer.Buyer)}的{CargoName(offer.Good)}單已過 {OfferDate(offer.DueDay)} 收貨期限；未交的貨仍可照常賣。";
+        var missed=papers.Values.Where(o=>o.Port==harbor&&o.DueDay<world.Day&&notedExpiry.Add(o.Id))
+            .OrderBy(o=>o.Buyer,StringComparer.Ordinal).ToArray();
+        if(missed.Length==0)return "";
+        LastOfferResult=string.Join("",missed.Select(o=>
+            $"{Name(o.Buyer)}的{CargoName(o.Good)}單已過 {OfferDate(o.DueDay)} 收貨期限；未交的貨仍可照常賣。"));
         return LastOfferResult;
     }
 
@@ -327,10 +336,12 @@ public sealed class FreeVoyage
         AdvanceWorld();
         var after=world.Observe(Player);
         LastEvent=null;
+        LastEncounter=null;
         var contacts=world.Meetings.Skip(count).Where(x=>x.First==Player||x.Second==Player)
             .Select(x=>x.First==Player?x.Second:x.First).ToHashSet(StringComparer.Ordinal);
-        // Only carry sheets signed before this crossing, never a sheet the buyer posted later that day.
+        // Only carry sheets already signed at the crossing, never a sheet posted later that day.
         var copiedAtSea=onBoard.Where(o=>contacts.Contains(o.Buyer)&&CopyPaper(o)).ToArray();
+        if(contacts.Count>0)LastEncounter=ClassifyCrossing(before,after,contacts,copiedAtSea);
         if(before.Port==""&&after.Port!="")
         {
             RecordArrival(after.Port);
@@ -338,39 +349,81 @@ public sealed class FreeVoyage
         }
         string missed=ExplainMiss(after.Port);
         var fresh=DiscoverAtPort();
-        if(contacts.Count>0)
-        {
-            var updated=after.Known.Values.Where(q=>contacts.Contains(q.Source)&&(!before.Known.TryGetValue(q.Port,out var old)||q.Day>old.Day))
-                .OrderByDescending(q=>q.Day).ThenBy(q=>q.Port,StringComparer.Ordinal).FirstOrDefault();
-            string partner=updated?.Source??contacts.Order(StringComparer.Ordinal).First();
-            string brief=updated==null?$"海上遇見{Name(partner)}，沒有更新的報價。":
-                CrossingReport(before,after,updated);
-            if(copiedAtSea.Length>0)brief+=$"另抄到{Name(copiedAtSea[0].Buyer)}的{CargoName(copiedAtSea[0].Good)}船單。";
-            Note("encounter",brief);
-        }
+        if(LastEncounter is {} meeting)Note("encounter",CrossingReport(meeting));
         else if(missed!=""||fresh.Length>0)Note("offer-news",missed+BoardNews(fresh));
     }
 
-    // Report the actually carried lot first; include a signed move versus our own previous paper if present.
-    // This is an old quote, not a price forecast and never the current remote market.
-    private string CrossingReport(View before,View after,Quote q)
+    private FreeEncounterHint ClassifyCrossing(View before,View after,HashSet<string> contacts,BuyerOffer[] sheets)
     {
-        string good=after.Cargo.OrderByDescending(x=>x.Value).ThenBy(x=>x.Key,StringComparer.Ordinal).Select(x=>x.Key).FirstOrDefault()
-            ??knownOffer?.Good??catalog.Goods[0].Id;
-        int bid=q.Bid[good];
-        string change="";
-        if(before.Known.TryGetValue(q.Port,out var old)&&old.Day<q.Day)
+        var quotes=after.Known.Values.Where(q=>contacts.Contains(q.Source)&&q.Port!=after.Port&&
+            (!before.Known.TryGetValue(q.Port,out var old)||q.Day>old.Day)).ToArray();
+        var course=before.Destination;
+        before.Known.TryGetValue(course,out var plan);
+        var changes=quotes.SelectMany(q=>after.Cargo.Where(x=>x.Value>0).Select(held=>{
+            string good=held.Key;int n=held.Value;
+            int bid=q.Bid[good], eta=DaysTo(q.Port), age=world.Day-q.Day;
+            int? oldBid=before.Known.TryGetValue(q.Port,out var old)?old.Bid[good]:null;
+            long? nominalDelta=oldBid is int oldPrice?(long)(bid-oldPrice)*n:null;
+            bool material=false;
+            if(eta<=after.Supplies && age+eta<=40 && (oldBid==null||oldBid!=bid))
+            {
+                // On course: compare with the captain's prior paper. Another port: compare the
+                // fresh paper against the old course, after charging for extra days of passage.
+                if(q.Port==course&&oldBid is int lastPrice)
+                    material=Math.Abs(nominalDelta!.Value)>=Materiality(lastPrice,n);
+                else if(q.Port!=course&&plan!=null)
+                {
+                    int remaining=after.Destination==course?after.Remaining:0;
+                    long edge=(long)(bid-plan.Bid[good])*n-(long)(eta-remaining)*World.SupplyCents;
+                    material=edge>=Materiality(plan.Bid[good],n);
+                }
+            }
+            return new FreeEncounterChange(q.Source,Name(q.Source),q.Port,PortName(q.Port),good,CargoName(good),
+                n,bid,oldBid,OfferDate(q.Day),age,age+eta,eta,nominalDelta,q.Port==course,material,
+                old==null?null:OfferDate(old.Day),old==null?null:world.Day-old.Day+eta);
+        })).OrderByDescending(x=>x.NeedsDecision).ThenByDescending(x=>Math.Abs(x.NominalLotDeltaCents??0))
+            .ThenBy(x=>x.AgeNow).ThenBy(x=>x.Port,StringComparer.Ordinal).ThenBy(x=>x.Good,StringComparer.Ordinal).ToArray();
+        var offers=sheets.Select(Describe).ToArray();
+        string decisionBuyer=offers.Where(o=>o.Held>=o.Units&&o.EtaDays<=after.Supplies&&o.EtaDays<=o.DaysLeft&&
+            (!after.Known.TryGetValue(o.Port,out var alternate)||world.Day-alternate.Day+o.EtaDays>14||
+                o.TotalCents*100>=(long)alternate.Bid[o.Good]*o.Units*95))
+            .OrderBy(o=>o.DaysLeft-o.EtaDays).ThenBy(o=>o.BuyerId,StringComparer.Ordinal).FirstOrDefault()?.BuyerId??"";
+        string partner=changes.FirstOrDefault()?.CarrierId??offers.FirstOrDefault()?.BuyerId??
+            quotes.OrderByDescending(q=>q.Day).ThenBy(q=>q.Port,StringComparer.Ordinal).FirstOrDefault()?.Source??
+            contacts.Order(StringComparer.Ordinal).First();
+        return new(partner,Name(partner),changes,offers,decisionBuyer.Length>0||changes.Any(c=>c.NeedsDecision),decisionBuyer);
+    }
+
+    private static long Materiality(int baseline,int held)=>Math.Max(20,((long)baseline*held*8+99)/100);
+
+    private string CrossingReport(FreeEncounterHint meeting)
+    {
+        // Never describe a remote quote as today's market. A held lot comes first, then a new
+        // usable charter, then the non-interrupting context of physically seeing another vessel.
+        string brief=$"海上遇見{meeting.PartnerName}";
+        if(meeting.Changes.FirstOrDefault() is {} q)
         {
-            int delta=bid-old.Bid[good];
-            change=delta==0?"，與上張持平":$"，比上張{(delta>0?"多":"少")} {Money(Math.Abs(delta))}";
+            string delta=q.OldBidCents is int old&&old!=q.BidCents
+                ?$"，比上張{(q.BidCents>old?"多":"少")} {Money(Math.Abs(q.BidCents-old))}"
+                :q.OldBidCents.HasValue?"，價同上張":"";
+            string evidence=q.OldDate!=null
+                ?$"（舊報 {q.OldDate}；抵港報齡 {q.OldAgeAtArrival} → {q.AgeAtArrival} 日）"
+                :$"（抵港報齡 {q.AgeAtArrival} 日）";
+            brief+=$"：{q.PortName} {q.Date} 的{q.GoodName}每件收 {Money(q.BidCents)}{delta}{evidence}。";
         }
-        return $"海上遇見{Name(q.Source)}：{PortName(q.Port)} {OfferDate(q.Day)} 的{CargoName(good)}每件收 {Money(bid)}{change}。";
+        else brief+=meeting.NewOffers.Length==0?"，沒有需要調整航路的貨訊。":"。";
+        var sheet=meeting.NewOffers.FirstOrDefault(x=>x.BuyerId==meeting.DecisionBuyerId)??meeting.NewOffers.FirstOrDefault();
+        if(sheet is {} o)brief+=$"抄到{o.BuyerName}的{o.GoodName}單；{o.PortName}收貨。";
+        return brief;
     }
 
     private void AdvanceWorld()
     {
         var prior=world.LiveOffers();
+        int firstReceipt=world.Ledger.Count;
+        bool watchedYuegang=world.State.Ships[Player].Port=="yuegang";
         fleet.Act(world);
+        if(watchedYuegang)WatchYuegangDepartures(firstReceipt);
         if(!world.Apply(new(Player,"tick")).Ok)throw new InvalidOperationException("時間沒有前進。");
         if(world.Day<=8)return;
         foreach(var (id,pilot) in buyers)
@@ -386,9 +439,10 @@ public sealed class FreeVoyage
         visits.Add(new(port,PortName(port),world.Day));
         string marketNews=ExplainMiss(port);
         var learned=DiscoverAtPort();
-        if(knownOffer is {} current&&current.Port==port&&world.Day<=current.DueDay)
-            marketNews+=$"船單在此交貨：{CargoName(current.Good)} {current.Units} 件。";
-        else marketNews+=BoardNews(learned);
+        var arrivals=papers.Values.Where(o=>o.Port==port&&world.Day<=o.DueDay)
+            .OrderBy(o=>o.Buyer,StringComparer.Ordinal).ToArray();
+        if(arrivals.Length>0)marketNews+=$"此港可交船單：{string.Join("、",arrivals.Select(o=>$"{CargoName(o.Good)} {o.Units} 件"))}。";
+        if(learned.Any(o=>o.Port!=port))marketNews+=BoardNews(learned);
         LastEvent=new("arrival",(newPort
             ?$"第一次靠泊{PortName(port)}。在地貨：{ports[port].Specialty}，可讀已送達的商情。"
             :$"抵達{PortName(port)}。可交易、整補，或找下一條商路。")+marketNews,world.Day);
