@@ -9,6 +9,10 @@ public sealed record FreeShip(string Id,string Name,string Port,string Destinati
 public sealed record FreeStatus(int Day,string Date,string Season,string Wind,string Port,string Destination,int Remaining,long Cash,int Cargo,int Capacity,int Supplies);
 public sealed record FreeMarketRow(string Id,string Name,int Stock,int Held,int AskCents,int BidCents);
 public sealed record FreeQuote(string Port,string PortName,string Good,string GoodName,int Day,string Source,int BidCents);
+public sealed record FreeCargoChoice(string Id,string Name,int Held);
+public sealed record FreeTradePreview(int Quantity,int MaxBuy,int MaxSell,long? BuyCents,long? SellCents,string BuyBlock,string SellBlock);
+public sealed record FreeIntelRow(string Port,string PortName,bool Focused,int DaysToPort,int? BidCents,
+    string? Date,int? AgeNow,int? AgeAtArrival,string? Source);
 public sealed record FreeEvent(string Kind,string Message,int Day);
 public sealed record FreeVisit(string Port,string Name,int Day);
 
@@ -71,8 +75,7 @@ public sealed class FreeVoyage
             int phase=(world.Day%365)*12/365+1;
             string season=phase is 11 or 12 or 1 or 2 or 3?"東北季風":phase is >=5 and <=9?"西南季風":"換季";
             string wind=season=="東北季風"?"東北來風，南下較順":season=="西南季風"?"西南來風，北上較順":"季風交替，航程依航道";
-            int year=catalog.StartYear+world.Day/365;
-            var day=new DateOnly(year,1,1).AddDays(world.Day%365+(DateTime.IsLeapYear(year)&&world.Day%365>=59?1:0));
+            var day=CalendarDate(world.Day);
             return new(world.Day,$"{day.Year} 年 {day.Month:00} 月 {day.Day:00} 日",season,wind,
                 p.Port,p.Destination,p.Remaining,p.Cash,p.Cargo.Values.Sum(),p.Capacity,p.Supplies);
         }
@@ -97,6 +100,61 @@ public sealed class FreeVoyage
         return player.Known.Values.Where(q=>q.Port!=player.Port).OrderBy(q=>q.Port,StringComparer.Ordinal)
             .SelectMany(q=>catalog.Goods.Select(g=>new FreeQuote(q.Port,PortName(q.Port),g.Id,g.Name,q.Day,Name(q.Source),q.Bid[g.Id])))
             .ToArray();
+    }
+
+    public FreeCargoChoice[] Manifest()
+    {
+        var p=world.Observe(Player);
+        return catalog.Goods.Select(g=>new FreeCargoChoice(g.Id,g.Name,p.Cargo.GetValueOrDefault(g.Id)))
+            .OrderByDescending(x=>x.Held>0).ToArray();
+    }
+
+    public FreeTradePreview TradePreview(string good,int quantity)
+    {
+        var p=world.TradePreview(Player,good,quantity);
+        return new(quantity,p.MaxBuy,p.MaxSell,p.Buy.Ok?p.Buy.Cents:null,p.Sell.Ok?p.Sell.Cents:null,
+            p.Buy.Ok?"":Explain(p.Buy.Reason),p.Sell.Ok?"":Explain(p.Sell.Reason));
+    }
+
+    public FreeIntelRow[] CompareReports(string good,string focalPort="")
+    {
+        if(!catalog.Goods.Any(g=>g.Id==good))throw new ArgumentException("沒有這種貨物",nameof(good));
+        var player=world.Observe(Player);
+        if(player.Destination.Length!=0)focalPort=player.Destination;
+        if(focalPort==player.Port||!ports.ContainsKey(focalPort))focalPort="";
+        FreeIntelRow Row(string id,bool focus)
+        {
+            int eta=player.Port!=""?world.TravelDays(player.Port,id):world.RedirectDays(Player,id);
+            if(!player.Known.TryGetValue(id,out var q))
+                return new(id,PortName(id),focus,eta,null,null,null,null,null);
+            int age=world.Day-q.Day;
+            string stamp=CalendarDate(q.Day).ToString("yyyy/MM/dd",System.Globalization.CultureInfo.InvariantCulture);
+            return new(id,PortName(id),focus,eta,q.Bid[good],stamp,age,age+eta,Name(q.Source));
+        }
+
+        var choices=player.Known.Keys.Where(p=>p!=player.Port&&p!=focalPort).Select(p=>Row(p,false)).ToArray();
+        var rows=new List<FreeIntelRow>();
+        if(focalPort.Length>0)rows.Add(Row(focalPort,true));
+        // Keep a fresher option based on report age on arrival (not just distance), then
+        // one distinct higher quoted selling price. A price is never predicted for an unknown port.
+        var freshest=choices.OrderBy(p=>p.AgeAtArrival).ThenBy(p=>p.DaysToPort)
+            .ThenByDescending(p=>p.BidCents).ThenBy(p=>p.Port,StringComparer.Ordinal).FirstOrDefault();
+        if(freshest!=null)rows.Add(freshest);
+        var high=choices.Where(p=>p.Port!=freshest?.Port).OrderByDescending(p=>p.BidCents)
+            .ThenBy(p=>p.AgeAtArrival).ThenBy(p=>p.Port,StringComparer.Ordinal).FirstOrDefault();
+        if(high!=null)rows.Add(high);
+        var extra=choices.Where(p=>rows.All(r=>r.Port!=p.Port)).OrderBy(p=>p.AgeAtArrival)
+            .ThenBy(p=>p.Port,StringComparer.Ordinal).FirstOrDefault();
+        if(rows.Count<3&&extra!=null)rows.Add(extra);
+        return rows.ToArray();
+    }
+
+    private DateOnly CalendarDate(int day)
+    {
+        int year=catalog.StartYear+day/365;
+        int dayOfYear=day%365;
+        // The rule clock uses 365-day years. Keep display dates aligned by skipping Feb 29.
+        return new DateOnly(year,1,1).AddDays(dayOfYear+(DateTime.IsLeapYear(year)&&dayOfYear>=59?1:0));
     }
 
     public string[] HarborReceipts()
@@ -193,7 +251,7 @@ public sealed class FreeVoyage
         "at-sea"=>"海上不能操作港口櫃檯", "quantity"=>"件數至少為一", "stock"=>"港口存貨不足，其他商船也在買",
         "quota"=>"這個五日交易窗的基本額度已用完", "capacity"=>"貨艙空位不夠", "cash"=>"現金不足",
         "cargo"=>"船上沒有足夠貨物", "supplies"=>"存糧撐不到那個港", "supplies-limit"=>"船上最多裝 120 天補給",
-        "route"=>"已在這個港或走同一條航線", "port"=>"找不到港口", _=>reason
+        "route"=>"已在這個港或走同一條航線", "port"=>"找不到港口", "good"=>"找不到這項貨物", _=>reason
     };
     private static string Money(long cents)=>(cents/100m).ToString("0.00",System.Globalization.CultureInfo.InvariantCulture);
 

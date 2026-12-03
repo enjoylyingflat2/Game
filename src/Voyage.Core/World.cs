@@ -122,26 +122,64 @@ public sealed partial class World
         State.Ledger.Add(new(Day,actor,kind,port,target,n,cents));
         RecordPilotEntry(actor,kind,port);
     }
-    Outcome Trade(Order c, ShipState s, MarketState m)
+    static string QuotaWindow(ShipState s,Good good)=>s.Port+"/"+good.Id;
+    static int RemainingQuota(ShipState s,Good good)=>Math.Max(1,
+        good.TargetStock*(12+6*s.Halls.GetValueOrDefault(s.Port))/100)-s.Purchased.GetValueOrDefault(QuotaWindow(s,good));
+
+    Outcome PriceTrade(ShipState s,MarketState m,Good good,int n,bool buy)
     {
-        if(!goods.TryGetValue(c.Target,out var good))return Outcome.No("good");
-        int n=c.Quantity,stock=m.Stock[good.Id],carried=s.Cargo.GetValueOrDefault(good.Id);bool buy=c.Kind=="buy";
-        string window=s.Port+"/"+good.Id;
+        if(n<1)return Outcome.No("quantity");
+        int stock=m.Stock[good.Id],carried=s.Cargo.GetValueOrDefault(good.Id);
         if(buy)
         {
             if(n>stock)return Outcome.No("stock");
             if(n>s.Capacity-s.Cargo.Values.Sum())return Outcome.No("capacity");
-            int maximum=Math.Max(1,(good.TargetStock*(12+6*s.Halls.GetValueOrDefault(s.Port)))/100);
-            if(n>maximum-s.Purchased.GetValueOrDefault(window))return Outcome.No("quota");
+            if(n>RemainingQuota(s,good))return Outcome.No("quota");
         }
         else if(n>carried)return Outcome.No("cargo");
         int mult=ports[s.Port].Market[good.Id];long total=0;
         for(int i=0;i<n;i++)total+=MarketRules.Unit(good.BaseCents,mult,good.TargetStock,buy?stock-1-i:stock+i,buy);
         if(buy&&total>s.Cash)return Outcome.No("cash");
-        m.Stock[good.Id]=stock+(buy?-n:n); s.Cash+=buy?-total:total;
-        int left=carried+(buy?n:-n); if(left==0)s.Cargo.Remove(good.Id);else s.Cargo[good.Id]=left;
-        if(buy)s.Purchased[window]=s.Purchased.GetValueOrDefault(window)+n;
-        m.Version++;Log(c.Actor,c.Kind,s.Port,good.Id,n,total);return Outcome.Yes(n,total);
+        return Outcome.Yes(n,total);
+    }
+
+    internal (int MaxBuy,int MaxSell,Outcome Buy,Outcome Sell) TradePreview(string actor,string code,int units)
+    {
+        if(!State.Ships.TryGetValue(actor,out var s)||s.Port=="")
+            return (0,0,Outcome.No("at-sea"),Outcome.No("at-sea"));
+        if(!goods.TryGetValue(code,out var g))
+            return (0,0,Outcome.No("good"),Outcome.No("good"));
+        var m=State.Markets[s.Port];int stock=m.Stock[code];
+        int ceiling=Math.Min(stock,Math.Min(s.Capacity-s.Cargo.Values.Sum(),RemainingQuota(s,g)));
+        int maxBuy=0,mult=ports[s.Port].Market[code];long total=0;
+        while(maxBuy<ceiling)
+        {
+            total+=MarketRules.Unit(g.BaseCents,mult,g.TargetStock,stock-1-maxBuy,true);
+            if(total>s.Cash)break;
+            maxBuy++;
+        }
+        // All validation and exact cent rounding used at submit time also apply to the selected preview.
+        return (maxBuy,s.Cargo.GetValueOrDefault(code),PriceTrade(s,m,g,units,true),PriceTrade(s,m,g,units,false));
+    }
+
+    Outcome Trade(Order c, ShipState s, MarketState m)
+    {
+        if(!goods.TryGetValue(c.Target,out var good))return Outcome.No("good");
+        int n=c.Quantity;
+        bool buy=c.Kind=="buy";
+        var receipt=PriceTrade(s,m,good,n,buy);
+        if(!receipt.Ok)return receipt;
+        m.Stock[good.Id]+=buy?-n:n;
+        s.Cash+=buy?-receipt.Cents:receipt.Cents;
+        int left=s.Cargo.GetValueOrDefault(good.Id)+(buy?n:-n);
+        if(left==0)s.Cargo.Remove(good.Id);else s.Cargo[good.Id]=left;
+        if(buy)
+        {
+            string window=QuotaWindow(s,good);
+            s.Purchased[window]=s.Purchased.GetValueOrDefault(window)+n;
+        }
+        m.Version++;Log(c.Actor,c.Kind,s.Port,good.Id,n,receipt.Cents);
+        return receipt;
     }
     public Estimate? EstimateTrade(string actor,string destination,string good,int quantity)
     {
