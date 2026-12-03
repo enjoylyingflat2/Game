@@ -92,14 +92,25 @@ public partial class FirstVoyageView : Control
         SetMeta("round_key",_round.Key);SetMeta("round_seed",_round.Seed);SetMeta("net_cents",0);
         _chart.ShowRoute("title","");
         _kicker.Text="月港信局    ／    一封海上來信";
-        _heading.Text="信局首航";
+        _heading.Text="月港信局";
         _heading.AddThemeFontSizeOverride("font_size",56);
-        _dispatch.Text="把這批生絲賣出去。";
+        _dispatch.Text="潮起月港，今日往何處去？";
         _dispatch.AddThemeFontSizeOverride("font_size",23);
-        _detail.AddChild(Words("信船帶來的行情不一定新。讀報、裝貨、出海；途中再決定，要到大員先收錢，還是照原計畫去馬尼拉。",19,DarkInk));
-        _detail.AddChild(Words("一趟完整試航，結算後可以重玩另一條路。",16,QuietInk));
-        _status.Text="月港出發　｜　生絲試航";
-        SetActions(["開始首航"],StartVoyage);
+        _detail.AddChild(Words("自由航行：做自己的船主。點海圖上的港口定航向，挑貨出海，留意途中迎面駛來的船。",19,DarkInk));
+        _detail.AddChild(Words("初次掌舵？首航教學帶你讀信、裝貨，並在海上做一次交易抉擇。",16,QuietInk));
+        _status.Text="六港商路　｜　季風與信船";
+        SetActions(["自由航行","首航教學"],i=>{if(i==1)StartVoyage(0);else OpenFree();});
+    }
+    void OpenFree()
+    {
+        try
+        {
+            var view=new FreeSailingView {Name="FreeView", Game=new FreeVoyage(WorldResources.DefaultJson())};
+            view.Leave=()=>{RemoveChild(view);view.QueueFree();GetNode<Control>("Margins").Show();ShowTitle();};
+            GetNode<Control>("Margins").Hide();SetMeta("stage_id","free");AddChild(view);
+            view.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        }
+        catch(Exception e){GetNode<Control>("Margins").Show();ShowFailure(e);}
     }
     void StartVoyage(int _)
     {
