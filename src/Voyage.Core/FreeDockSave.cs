@@ -62,6 +62,7 @@ public sealed partial class FreeVoyage
         if(askedCourierDay is int opened)digest=DockHash(digest+":courier-asked:"+opened.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if(surveyed.Count>0)digest=DockHash(digest+":survey:"+JsonSerializer.Serialize(surveyed.Select(x=>new { x.Spot.Id,x.Day }),DockJson));
         if(northChartState!="")digest=DockHash(digest+":north-chart:"+northChartState+":"+northChartDay.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if(riverTrip!=null)digest=DockHash(digest+":river-ledger:"+JsonSerializer.Serialize(riverTrip,DockJson));
         return digest;
     }
 
@@ -130,8 +131,10 @@ public sealed partial class FreeVoyage
                     if(!planned)throw BadDock("霧潮操船時機不符");
                     break;
                 case "survey-watch":if(!result.SurveyWhileAfloat(step.Target))throw BadDock("海圖觀測時機不符");break;
+                case "press-sail":if(!result.PressFullSail())throw BadDock("借風快航時機不符");break;
                 case "north-chart":if(!result.NorthChartAction(step.Target))throw BadDock("潮冊交付時機不符");break;
                 case "hall":result.UpgradeHall();break;
+                case "river-ledger":if(!result.RiverLedgerAction(step.Target))throw BadDock("河埠交易約定時機不符");break;
             }
         }
         if(result.AtSea||result.world.Day!=payload.Day||result.CurrentDockDigest()!=payload.State)
@@ -152,7 +155,7 @@ public sealed partial class FreeVoyage
             if(p.Version!=DockSaveVersion)throw BadDock("版本不同");
             if(!ValidOrigin(p.Origin))throw BadDock("不知道這張出航帳的出身");
             if(p.Day is <FirstFreeSailingDay or >MaxDockDays||p.Steps.Length>MaxDockSteps||
-                p.Steps.Count(s=>s?.Kind is ("tick" or "survey-watch"))!=p.Day-FirstFreeSailingDay||p.Steps.Any(s=>!ValidDockStep(s)))
+                p.Steps.Count(s=>s?.Kind is ("tick" or "survey-watch" or "press-sail"))!=p.Day-FirstFreeSailingDay||p.Steps.Any(s=>!ValidDockStep(s)))
                 throw BadDock("航程資料不完整");
             if(!string.Equals(DockChecksum(p),file.Checksum,StringComparison.Ordinal))throw BadDock("檢查碼錯誤");
             return p;
@@ -163,7 +166,7 @@ public sealed partial class FreeVoyage
     {
         if(step==null||step.Target==null||step.Target.Length>128)return false;
         return step.Kind switch {
-            "tick" or "deliver"=>step.Target.Length==0&&step.Quantity==0,
+            "tick" or "deliver" or "press-sail"=>step.Target.Length==0&&step.Quantity==0,
             "refill"=>step.Target.Length==0,
             "buy" or "sell"=>true,  // Failed attempts are replayed too, including their local feedback.
             "course" or "select-offer"=>step.Quantity==0,
@@ -172,6 +175,7 @@ public sealed partial class FreeVoyage
             "survey-watch"=>step.Quantity==0&&ValidSurveyId(step.Target),
             "north-chart"=>step.Quantity==0&&step.Target is ("leave" or "carry" or "relay"),
             "hall"=>step.Quantity==0&&step.Target.Length==0,
+            "river-ledger"=>step.Quantity==0&&step.Target is ("near" or "far" or "drop"),
             "tide-watch"=>step.Quantity==0&&step.Target is ("prepare" or "direct" or "shelter"),
             _=>false
         };

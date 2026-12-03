@@ -57,6 +57,7 @@ public sealed partial class FreeVoyage
             result=world.Apply(new(Player,"reroute",scene.Shelter));
         else return false;
         if(!result.Ok)return false;
+        PreserveRiverLot();
         RememberDockStep("tide-watch",choice);
         tideBook=tideBook with { Pending=null,Choice=choice };
         Note("tide-choice",choice=="direct"

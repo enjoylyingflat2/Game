@@ -6,7 +6,8 @@ public partial class FreeSailingView
 {
     private Control tideOverlay=null!;
     private Label tideTerms=null!,tideJournal=null!;
-    private Button tidePrepare=null!,tideDirect=null!,tideShelter=null!;
+    private TextureRect tideThumbnail=null!;
+    private Button tidePrepare=null!,tideDirect=null!,tideShelter=null!,tideLens=null!;
     private bool showingTide;
 
     void AddTideJournalControls()
@@ -35,14 +36,18 @@ public partial class FreeSailingView
         center.AddChild(card);
         var content=Col(card);
         const string art="res://Art/Ui/fog-watch-b.webp";
-        var picture=new TextureRect{Name="FogTideWatercolor",CustomMinimumSize=new Vector2(482,181),
+        var picture=tideThumbnail=new TextureRect{Name="FogTideWatercolor",CustomMinimumSize=new Vector2(482,181),
             ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode=TextureRect.StretchModeEnum.KeepAspectCovered,MouseFilter=MouseFilterEnum.Ignore};
         if(ResourceLoader.Exists(art))picture.Texture=GD.Load<Texture2D>(art);
         content.AddChild(picture);
         picture.Visible=picture.Texture!=null;
         SetMeta("tide_art_ready",picture.Texture!=null);
-        Line(content,"航海札記  /  林淺",13,Muted);
+        var heading=Row(content);
+        var byline=Line(heading,"航海札記  /  林淺",13,Muted,false);
+        byline.SizeFlagsHorizontal=SizeFlags.ExpandFill;
+        tideLens=Act(heading,"TideDeckView","看海霧 [K]",ToggleDeck);
+        tideLens.FocusMode=FocusModeEnum.None;
         Line(content,"霧潮逼近",29,Gold);
         tideTerms=Line(content,"",16,Ivory);
         var actions=Row(content);
@@ -79,6 +84,9 @@ public partial class FreeSailingView
         var due=scene.DueDate!=null?$"\n船單：{scene.DueDate} 截止（還有 {scene.DueDays} 日）。":"";
         tideTerms.Text=$"原定{scene.CourseName}還有 {scene.DirectDays} 日，照航要清掉一件{scene.WetGoodName}。\n"+
             $"先靠{scene.ShelterName} {scene.ShelterDays} 日，保住全艙；再續原路另需約 {scene.OnwardDays} 日。"+due;
+        tideLens.Visible=deckFogArt!=null&&deckFairArt!=null;
+        tideThumbnail.Visible=tideThumbnail.Texture!=null&&(!deckOpen||!tideLens.Visible);
+        tideLens.Text=deckOpen?"看海圖 [K]":"看海霧 [K]";
         tideDirect.Text="照航・捨 1 件 [1]";
         tideShelter.Text=$"先靠{scene.ShelterName}・留貨 [2]";
         tideOverlay.Show();

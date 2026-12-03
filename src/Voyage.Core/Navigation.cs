@@ -73,7 +73,7 @@ public sealed partial class World
         s.Port="";s.Destination=dest;s.Duration=d;s.Remaining=d;s.Path=path;s.LegDay=0;
         return Outcome.Yes(d);
     }
-    void Advance(string? watching=null)
+    void Advance(string? watching=null,string? pressing=null)
     {
         State.Day++;
         ExpireBuyerOffer();
@@ -96,7 +96,9 @@ public sealed partial class World
             var s=State.Ships[id];var edge=s.Path[0];int before=At(edge,s.LegDay);
             s.Supplies--;
             if(id==watching){motion.Add(id,(edge,before,before));continue;}
-            s.LegDay++;s.Remaining--;motion.Add(id,(edge,before,At(edge,s.LegDay)));
+            int covered=id==pressing?2:1;
+            if(id==pressing)s.Supplies-=2;
+            s.LegDay+=covered;s.Remaining-=covered;motion.Add(id,(edge,before,At(edge,s.LegDay)));
             if(s.LegDay==edge.Days){s.Path.RemoveAt(0);s.LegDay=0;}
         }
         // Two boats must actually cross on the same sea lane, not merely share an itinerary name.

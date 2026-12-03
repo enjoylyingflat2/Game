@@ -8,7 +8,10 @@ public sealed partial class FreeVoyage
 {
     private int? linJoinedDay;
     public bool LinAboard=>linJoinedDay.HasValue;
-    public bool LinCanBoard=>!LinAboard&&courierBook.Returned.HasValue&&world.Observe(Player).Port=="tayouan";
+    // The early invitation is a personal referral: players can sail on after handing it over.
+    // The older six-port courier still unlocks her after the reply, with identical save replay.
+    public bool LinCanBoard=>!LinAboard&&world.Observe(Player).Port=="tayouan"&&
+        (courierBook.Returned.HasValue||askedCourierDay.HasValue&&courierBook.Delivered.HasValue);
 
     public bool RecruitLin()
     {

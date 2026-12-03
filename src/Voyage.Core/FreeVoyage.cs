@@ -233,6 +233,7 @@ public sealed partial class FreeVoyage
         Note(result.Ok?"trade":"blocked",result.Ok
             ?$"{action}{CargoName(good)} {result.Units} 件；{(buy?"支出":"實收")} {Money(result.Cents)}。"
             :$"未能{action}{CargoName(good)}：{Explain(result.Reason)}。");
+        FollowRiverTrade(good,buy,result);
         return result;
     }
 
@@ -322,6 +323,7 @@ public sealed partial class FreeVoyage
             var fresh=DiscoverAtPort();
             if(knownOffer==null)selectedBuyer=papers.Values.Where(p=>p.DueDay>=world.Day).OrderBy(p=>p.DueDay).FirstOrDefault()?.Buyer??"";
             Note("offer-sold",LastOfferResult+BoardNews(fresh));
+            FollowRiverTrade(offer.Good,false,result,bulkPaper:true);
         }
         else Note("blocked",$"未能交貨：{Explain(result.Reason)}。");
         return result;
@@ -362,12 +364,12 @@ public sealed partial class FreeVoyage
         AdvanceOneDay(false);
     }
 
-    private void AdvanceOneDay(bool survey)
+    private void AdvanceOneDay(bool survey,bool press=false)
     {
         var before=world.Observe(Player);
         var count=world.Meetings.Count;
         var onBoard=world.LiveOffers();
-        AdvanceWorld(survey);
+        AdvanceWorld(survey,press);
         var after=world.Observe(Player);
         LastEvent=null;
         LastEncounter=null;
@@ -459,14 +461,14 @@ public sealed partial class FreeVoyage
         return brief;
     }
 
-    private void AdvanceWorld(bool survey=false)
+    private void AdvanceWorld(bool survey=false,bool press=false)
     {
         var prior=world.LiveOffers();
         int firstReceipt=world.Ledger.Count;
         bool watchedYuegang=world.State.Ships[Player].Port=="yuegang";
         fleet.Act(world);
         if(watchedYuegang)WatchYuegangDepartures(firstReceipt);
-        if(!world.Apply(new(Player,survey?"survey-watch":"tick")).Ok)throw new InvalidOperationException("時間沒有前進。");
+        if(!world.Apply(new(Player,survey?"survey-watch":press?"press-sail":"tick")).Ok)throw new InvalidOperationException("時間沒有前進。");
         if(world.Day<=FirstFreeSailingDay)return;
         foreach(var (id,pilot) in buyers)
         {
@@ -477,6 +479,7 @@ public sealed partial class FreeVoyage
 
     private void RecordArrival(string port)
     {
+        pressedOnThisVoyage=false;
         bool newPort=visits.All(v=>v.Port!=port);
         visits.Add(new(port,PortName(port),world.Day));
         string marketNews=ExplainMiss(port);

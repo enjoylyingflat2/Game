@@ -559,7 +559,7 @@ func _inspect_extra_harbor(port: String, prefix: String, topic: String, topic_te
 	if not await _do(prefix+"Tavern"):
 		return false
 	var paper := _button("TavernSilk")
-	var painted_room := port=="nagasaki"
+	var painted_room := port=="nagasaki" or (port=="hoian" and ResourceLoader.exists("res://Art/Ports/hoian/tea-room-b.webp"))
 	if not paper or not paper.is_visible_in_tree() or paper.text!=topic_text or bool(free.get_meta("indoor_tavern",false))!=painted_room:
 		_fail("外港酒館的本地話題或場景不對：" + port)
 		return false
@@ -567,13 +567,16 @@ func _inspect_extra_harbor(port: String, prefix: String, topic: String, topic_te
 		_fail("酒館按鈕沒有翻閱當地貨物的已知消息：" + port)
 		return false
 	if painted_room:
-		if not bool(free.get_meta("harbor_tavern_art_ready",false)) or free.get_meta("tavern_room_port","")!="nagasaki" or free.get_meta("north_chart_phase","")!="clue":
-			_fail("長崎茶屋應載入獨立室內和未得印記時的提示")
+		if not bool(free.get_meta("harbor_tavern_art_ready",false)) or free.get_meta("tavern_room_port","")!=port:
+			_fail("茶屋應載入該港獨立室內：" + port)
 			return false
-		if not await _shot("09a-長崎山灣茶屋") or not await _do("TavernBackToDock") or bool(free.get_meta("indoor_tavern",true)):
-			_fail("離開長崎茶屋應真實回到山灣碼頭")
+		if port=="nagasaki" and free.get_meta("north_chart_phase","")!="clue":
+			_fail("長崎茶屋應保留未得印記時的提示")
 			return false
-		print("FREE_NAGASAKI_TEA_HOUSE_READY")
+		if not await _shot(shot+"-茶屋") or not await _do("TavernBackToDock") or bool(free.get_meta("indoor_tavern",true)):
+			_fail("離開茶屋應真實回到碼頭：" + port)
+			return false
+		print("FREE_NAGASAKI_TEA_HOUSE_READY" if port=="nagasaki" else "FREE_HOIAN_TEA_HOUSE_READY")
 	if not await _do(prefix+"Market"):
 		return false
 	var buy := _button("BuyOne")
@@ -644,7 +647,47 @@ func _test_course_refill() -> bool:
 		return false
 	if not await _sail_extra_harbor("hoian"):
 		return false
-	return await _inspect_extra_harbor("hoian","HoiAn","agarwood","談沉香","09-會安")
+	if not await _inspect_extra_harbor("hoian","HoiAn","agarwood","談沉香","09-會安"):
+		return false
+	if not await _test_river_ledger():
+		return false
+	return true
+
+func _test_river_ledger() -> bool:
+	if not await _do("YuegangEnterHarbor") or not await _do("HoiAnTavern"):
+		return false
+	var cash := int(free.get_meta("cash_cents",-1))
+	var day := int(free.get_meta("day",-1))
+	if free.get_meta("river_ledger_phase","")!="pitch" or not await _shot("09b-會安兩張真帳") or not await _do("RiverNear"):
+		_fail("會安茶肆需要兩條真路，選定後不自動買貨")
+		return false
+	if free.get_meta("river_ledger_phase","")!="active" or int(free.get_meta("day",-1))!=day or int(free.get_meta("cash_cents",-1))!=cash:
+		_fail("選約不能改日期或銀")
+		return false
+	if not await _do("MarketTab") or not await _choose("GoodSelector",2):
+		return false
+	if free.get_meta("trade_good","")!="sugar" and not _button("GoodSelector").text.contains("蔗糖"):
+		_fail("選定近路後應實際買蔗糖")
+		return false
+	if not await _do("QtyMin") or not await _do("QtyPlus") or not await _do("QtyPlus") or not await _do("BuyOne"):
+		return false
+	if int(free.get_meta("cargo",-1))!=3 or not await _leave_landing() or not await _do("Port_macau"):
+		return false
+	if int(free.get_meta("course_refill_days",0))>0 and not await _do("SupplyForCourse"):
+		return false
+	if not await _sail_extra_harbor("macau") or not await _do("MarketTab") or not await _do("SellMax"):
+		return false
+	var before := int(free.get_meta("cash_cents",-1))
+	var sale := int(free.get_meta("sell_preview_cents",-1))
+	if sale<=0 or not await _do("SellOne") or not await _do("JournalTab"):
+		return false
+	if int(free.get_meta("cash_cents",-1))!=before+sale or int(free.get_meta("cargo",-1))!=0 or free.get_meta("river_ledger_phase","")!="finished":
+		_fail("真帳只能由正確港口的真交易結束，不能憑空加銀")
+		return false
+	if not await _shot("09c-澳門真帳實收"):
+		return false
+	print("FREE_RIVER_LEDGER_REAL_SETTLEMENT_OK")
+	return true
 
 func _test_optional_survey() -> bool:
 	if not await _click(current_scene.get_node_or_null("%Orders/Action0") as Button):
@@ -780,12 +823,121 @@ func _test_deck_lens() -> bool:
 		return false
 	if not await _shot("11-前甲板水彩"):
 		return false
+	var destination := str(free.get_meta("destination",""))
+	var food := int(free.get_meta("supplies",0))
+	var cash := int(free.get_meta("cash_cents",0))
+	_key(KEY_G)
+	await _settle()
+	if not bool(free.get_meta("helm_open",false)) or not await _do("HelmPort0"):
+		_fail("甲板應能打開舵圖並靠真實糧日選替代線")
+		return false
+	var proposed := str(free.get_meta("helm_preview",""))
+	if proposed.is_empty() or proposed==destination or free.get_meta("destination","")!=destination or _location()!=located or int(free.get_meta("day",0))!=date or int(free.get_meta("supplies",0))!=food:
+		_fail("甲板上試算不得偷偷改航、移船、扣糧")
+		return false
+	if not await _shot("12-甲板舵圖") or not await _do("HelmCommit"):
+		return false
+	if free.get_meta("destination","")!=proposed or free.get_meta("event_kind","")!="turn" or int(free.get_meta("cash_cents",0))!=cash or not bool(free.get_meta("deck_active",false)):
+		_fail("明確確認之後應還在甲板上，而且真的改變航向")
+		return false
+	print("FREE_DECK_HELM_REAL_COURSE_OK")
 	_key(KEY_K)
 	await _settle()
 	if bool(free.get_meta("deck_active",true)) or not _button("Port_tayouan").is_visible_in_tree():
 		_fail("K 應回到可點的航線圖")
 		return false
 	print("FREE_DECK_LENS_ACTUAL_INPUT_OK")
+	return await _do("ReturnTitle")
+
+func _desk_button(id: String) -> bool:
+	var button := _button(id)
+	var scroll := free.find_child("ShipDeskScroll",true,false) as ScrollContainer
+	if not button or not scroll or not button.is_visible_in_tree():
+		_fail("船務欄缺可用操作：" + id)
+		return false
+	scroll.ensure_control_visible(button)
+	await _settle()
+	return await _click(button)
+
+func _try_fog_deck() -> bool:
+	if not await _click(current_scene.get_node_or_null("%Orders/Action0") as Button):
+		return false
+	free=current_scene.get_node_or_null("FreeView") as Control
+	if not free or not await _do("YuegangTavern") or not await _desk_button("CourierAskRoute") or not await _desk_button("CourierAccept"):
+		return false
+	if not await _leave_landing() or not await _do("Port_tayouan") or not await _sail_extra_harbor("tayouan"):
+		return false
+	if not await _do("TayouanTavern") or not await _desk_button("CourierDeliver") or not await _desk_button("RecruitLin"):
+		return false
+	if not await _do("MarketTab") or not await _choose("GoodSelector",3):
+		return false
+	if int(free.get_meta("trade_qty",0))!=1 or not await _do("QtyPlus") or not await _do("BuyOne"):
+		_fail("要先真的裝兩件新貨，霧潮才有實際損失")
+		return false
+	if not await _do("JournalTab") or not await _desk_button("PrepareTideWatch"):
+		return false
+	if not await _leave_landing() or not await _do("Port_nagasaki") or not await _do("SailButton"):
+		return false
+	var cutoff := Time.get_ticks_msec()+23000
+	while free.get_meta("port","")=="" and free.get_meta("tide_phase","")!="pending" and Time.get_ticks_msec()<cutoff:
+		await process_frame
+		if bool(free.get_meta("paused",false)) and free.get_meta("event_kind","")=="encounter":
+			if not await _do("PauseButton"):
+				return false
+	if free.get_meta("tide_phase","")!="pending" or not bool(free.get_meta("tide_art_ready",false)):
+		_fail("有帶貨、有準備，北上途中應等候霧潮選擇")
+		return false
+	var now := int(free.get_meta("day",-1))
+	var money := int(free.get_meta("cash_cents",-1))
+	var food := int(free.get_meta("supplies",-1))
+	var goods := int(free.get_meta("cargo",-1))
+	var pos := _location()
+	if not await _do("TideDeckView") or not bool(free.get_meta("deck_fog_visible",false)):
+		_fail("霧真正出現時，切到甲板得渲染海霧而非晴天")
+		return false
+	var fog := free.find_child("DeckPainting",true,false) as TextureRect
+	if not fog or not fog.texture or fog.texture.resource_path!="res://Art/Ui/sailing-deck-fog-b.webp":
+		_fail("甲板沒顯示同一艘船的水彩霧景")
+		return false
+	var card := free.find_child("FogTideWatercolor",true,false) as TextureRect
+	if not card or card.is_visible_in_tree():
+		_fail("已換全幅畫時不應又在選單放相似縮圖")
+		return false
+	if free.get_meta("tide_phase","")!="pending" or _location()!=pos or int(free.get_meta("day",-1))!=now or int(free.get_meta("supplies",-1))!=food or int(free.get_meta("cash_cents",-1))!=money:
+		_fail("看霧只可改畫面，不可偷做選擇、移船、扣糧")
+		return false
+	if not await _shot("13-水彩海霧與實際選擇"):
+		return false
+	_key(KEY_1)
+	await _settle()
+	if free.get_meta("tide_phase","")!="direct" or free.get_meta("destination","")!="nagasaki" or int(free.get_meta("cargo",-1))!=goods-1 or int(free.get_meta("day",-1))!=now or not bool(free.get_meta("deck_fog_visible",false)):
+		_fail("照航需實損一件貨，不可立刻放晴、改航或加日")
+		return false
+	print("FREE_EARLY_LIN_AND_FOG_DECK_OK")
+	return await _do("ReturnTitle")
+
+func _try_full_sail() -> bool:
+	if not await _click(current_scene.get_node_or_null("%Orders/Action0") as Button):
+		return false
+	free=current_scene.get_node_or_null("FreeView") as Control
+	if not free or not await _leave_landing() or not await _do("Port_manila") or not await _do("SailButton"):
+		return false
+	_key(KEY_K)
+	await _settle()
+	if not bool(free.get_meta("full_sail_ready",false)) or not await _shot("14-順風可借風"):
+		_fail("順風的真實航段應在甲板能借風")
+		return false
+	var date := int(free.get_meta("day",-1))
+	var food := int(free.get_meta("supplies",-1))
+	var pos := _location()
+	_key(KEY_U)
+	await _settle()
+	if int(free.get_meta("day",-1))!=date+1 or int(free.get_meta("supplies",-1))!=food-3 or _location()==pos or free.get_meta("destination","")!="manila" or bool(free.get_meta("full_sail_ready",true)):
+		_fail("借風要有真實位移、日曆與糧帳，只能用一回")
+		return false
+	if not await _shot("15-順風真實前進"):
+		return false
+	print("FREE_TAILWIND_REAL_VOYAGE_WITH_EXTRA_RATIONS_OK")
 	return await _do("ReturnTitle")
 
 func _run() -> void:
@@ -1025,6 +1177,10 @@ func _run() -> void:
 	if not await _test_origin_and_archive():
 		return
 	if not await _test_deck_lens():
+		return
+	if not await _try_fog_deck():
+		return
+	if not await _try_full_sail():
 		return
 	print("FREE_WALKTHROUGH_OK")
 	quit(0)

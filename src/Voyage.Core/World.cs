@@ -102,6 +102,14 @@ public sealed partial class World
             Advance(c.Actor);
             return Outcome.Yes(1);
         }
+        if(c.Kind=="press-sail")
+        {
+            // Only the free captain may request this. The entire action must fit in one passage.
+            if(c.Actor!="player"||c.Quantity!=1||s.Port!=""||s.Remaining<=2||
+                s.Path[0].Days-s.LegDay<2||s.Supplies<=s.Remaining)return Outcome.No("press-sail");
+            Advance(pressing:c.Actor);
+            return Outcome.Yes(2);
+        }
         if(c.Kind=="reroute") return Depart(c.Actor,s,c.Target,true);
         if(c.Kind=="discard-wet")
         {
