@@ -552,15 +552,24 @@ public partial class FreeSailingView : Control
     }
     void RefreshTavern()
     {
-        bool local=Game.Status.Port=="yuegang";
-        bool tayouan=Game.Status.Port=="tayouan";
-        tavernSpecialty.Text=tayouan?"談鹿皮":"談生絲";
+        string here=Game.Status.Port;
+        bool local=here=="yuegang";
+        var skin=HarborSkin.ByPort[here];
+        string topic=skin.Topic;
+        tavernSpecialty.Text="談"+Game.Manifest().First(g=>g.Id==topic).Name;
         var clue=local?Game.YuegangClue(lookInHold):null;
-        string cargo=clue?.Good??(lookInHold?Game.Manifest().Where(g=>g.Held>0).OrderByDescending(g=>g.Held).FirstOrDefault()?.Id:null)??(tayouan?"deerskin":"silk");
+        string cargo=clue?.Good??(lookInHold?Game.Manifest().Where(g=>g.Held>0).OrderByDescending(g=>g.Held).FirstOrDefault()?.Id:null)??topic;
         var chosen=Game.Manifest().First(g=>g.Id==cargo);
         var q=local?clue?.Lead:Game.CompareReports(cargo).FirstOrDefault(r=>r.BidCents.HasValue);
-        tavernHeading.Text=local?"望潮酒館":"大員港邊酒館";
-        tavernName.Text=local?$"{clue?.Keeper}｜「先看報的日子。」":"林淺｜「皮要過秤，船報要看日子。」";
+        tavernHeading.Text=local?skin.Tavern:skin.Place+skin.Tavern;
+        tavernName.Text=here switch {
+            "yuegang"=>$"{clue?.Keeper}｜「先看報的日子。」",
+            "tayouan"=>"林淺｜「皮要過秤，船報要看日子。」",
+            "macau"=>"拱門掌櫃｜「瓷怕打碎，訊怕太舊。」",
+            "manila"=>"藍門掌櫃｜「糖好聞，先看船還等不等。」",
+            "hoian"=>"河埠掌櫃｜「沉香得乾，別拿舊紙當現價。」",
+            _=>"山灣掌櫃｜「貨秤不會說假話，紙會老。」"
+        };
         string subject=lookInHold&&chosen.Held>0?$"船上有 {chosen.Name} {chosen.Held} 件。":$"想找{chosen.Name}的買家？";
         tavernQuote.Text=q?.BidCents is int bid
             ?$"{subject}\n{q.PortName} 的舊報：每件收 {Money(bid)}。\n{q.Date} ・ {q.Source}\n約 {q.DaysToPort} 天；到港時報齡 {q.AgeAtArrival} 天。"
