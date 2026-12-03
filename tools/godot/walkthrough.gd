@@ -87,6 +87,14 @@ func _play(use_mouse: bool, target: String, crates: int, round_id: String, seed:
 			_fail("局別／種子與可重播設定不同：" + str([round_id,seed]))
 			return false
 		if phase == "quotes":
+			var chapter_chart := current_scene.get_node_or_null("%Chart") as Control
+			var captain := current_scene.find_child("CaptainPortrait",true,false) as TextureRect
+			if not chapter_chart or not chapter_chart.get_meta("watercolor_ready",false) or not captain or not captain.texture or not captain.is_visible_in_tree():
+				_fail("首航沒有載入水彩航線與紀行舟肖像")
+				return false
+			if use_mouse and not shot_path.is_empty():
+				if not await _take_screenshot(shot_path.get_basename() + "-紀行舟.png"):
+					return false
 			if clean_opening.is_empty():
 				clean_opening = _state()
 				if clean_opening[0] <= 0 or clean_opening[1] != 0 or clean_opening[3] <= 0:
