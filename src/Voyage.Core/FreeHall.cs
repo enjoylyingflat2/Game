@@ -20,6 +20,9 @@ public sealed partial class FreeVoyage
             cost,level<World.TopHallLevel&&player.Cash>=cost);
     }
 
+    public int OwnHallLevel(string port)=>ports.ContainsKey(port)
+        ?world.State.Ships[Player].Halls.GetValueOrDefault(port):0;
+
     public Outcome UpgradeHall()
     {
         if(AtSea)return Outcome.No("at-sea");

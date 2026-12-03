@@ -172,6 +172,14 @@ public partial class SeaAtlas : Control
                 Icon(mark,v+new Vector2(0,-20),p.Id=="yuegang"?49:45);
             else if(portArt!=null)Icon(portArt,v+new Vector2(0,-9),26);
             else DrawCircle(v,3,Paper);
+            int hall=Game.OwnHallLevel(p.Id);
+            if(hall>0)
+            {
+                var signal=v+new Vector2(17,-27);
+                DrawCircle(signal,8,new Color("#804732"),true,-1,true);
+                DrawArc(signal,8,0,Mathf.Tau,20,new Color("#e9d3a7"),1,true);
+                Type(signal+new Vector2(-3.5f,4),hall.ToString(System.Globalization.CultureInfo.InvariantCulture),11,Paper);
+            }
             if(p.Id==Selected)DrawArc(v,8,0,Mathf.Tau,24,Gold,2,true);
         }
         foreach(var ship in Ships.OrderBy(x=>x.Player))
@@ -194,6 +202,7 @@ public partial class SeaAtlas : Control
         var hover=Game.Ports.FirstOrDefault(p=>p.Id==hovered);
         string look=mouseShip!=""?mouseShip:inspected!=""?inspected:keyShip;
         var observed=ships.FirstOrDefault(ship=>ship.Id==look);
-        Type(new(12,baseY+46),hover!=null?$"{hover.Name}    在地貨：{hover.Specialty}":observed!=null?Describe(observed):"點船察看　／　點港定航　／　黃線：本船航向",14,Paper);
+        int own=hover!=null?Game.OwnHallLevel(hover.Id):0;
+        Type(new(12,baseY+46),hover!=null?$"{hover.Name}　在地貨：{hover.Specialty}"+(own>0?$"　商館 {own} 級":""):observed!=null?Describe(observed):"點船察看　／　點港定航　／　黃線：本船航向",14,Paper);
     }
 }
