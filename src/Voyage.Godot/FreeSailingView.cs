@@ -17,6 +17,7 @@ public partial class FreeSailingView : Control
     PanelContainer drawer=null!;
     Control chartPanel=null!;
     SeaNotice seaNotice=null!;
+    VoyageFeel feedback=null!;
     FreeEncounterHint? recentCrossing;
     FreeEncounterChange? markedReport;
     int crossingDay,markedReportDay,ambientCrossings,decisionCrossings;
@@ -102,6 +103,7 @@ public partial class FreeSailingView : Control
         enterHarbor=Act(top,"YuegangEnterHarbor","入月港 [H]",EnterHarbor);
         details=Act(top,"DetailsToggle","船務 [D]",ToggleDetails);
         Act(top,"FullscreenToggle","全畫面 [F11]",()=>ToggleFullscreen());
+        var soundToggle=Act(top,"VoyageSoundToggle","音效",()=>{});
         Act(top,"ReturnTitle","回標題",()=>Leave());
         var middle=new Control{Name="SeasonChartFrame",CustomMinimumSize=new Vector2(400,340),
             SizeFlagsVertical=SizeFlags.ExpandFill};body.AddChild(middle);
@@ -123,6 +125,13 @@ public partial class FreeSailingView : Control
         middle.AddChild(seaNotice);
         seaNotice.Position=new Vector2(14,14);
         seaNotice.Size=new Vector2(394,80);
+        feedback=new VoyageFeel{Name="VoyageFeel"};
+        middle.AddChild(feedback);
+        feedback.AnchorLeft=feedback.AnchorRight=.5f;
+        feedback.AnchorTop=feedback.AnchorBottom=1;
+        feedback.OffsetLeft=-149;feedback.OffsetRight=149;
+        feedback.OffsetTop=-87;feedback.OffsetBottom=-23;
+        feedback.BindSoundToggle(soundToggle);
         var inside=Col(drawer);
         var nav=Row(inside);
         Tab(nav,"harbor","HarborTab","航向");
@@ -186,7 +195,11 @@ public partial class FreeSailingView : Control
         offerPort=Act(links,"OfferPort","在海圖標交貨港",()=>{
             if(Game.Offer is {} order&&order.DaysLeft>=0)Select(order.Port);
         });
-        offerDeliver=Act(offers,"OfferDeliver","交貨收銀",()=>Command(Game.DeliverOffer));
+        offerDeliver=Act(offers,"OfferDeliver","交貨收銀",()=>{
+            var receipt=Game.DeliverOffer();
+            if(receipt.Ok)feedback.Traded("船單交貨",$"+{Money(receipt.Cents)} 銀 · 入帳",true);
+            ShowEvent();Refresh();
+        });
         offerDispatch=Line(offers,"",15,Muted);offerDispatch.Name="OfferDispatch";
         offerReceipt=Line(offers,"",14,Gold);
 
@@ -257,6 +270,8 @@ public partial class FreeSailingView : Control
         if(Game.AtSea)return;
         int n=(int)quantity.Value;
         var receipt=buying?Game.Buy(good,n):Game.Sell(good,n);
+        if(receipt.Ok)feedback.Traded(buying?"買入入艙":"賣出清點",
+            (buying?"−":"+")+Money(receipt.Cents)+(buying?" 銀 · 支出":" 銀 · 入帳"),!buying);
         ShowEvent();
         if(!receipt.Ok)
         {
@@ -271,7 +286,8 @@ public partial class FreeSailingView : Control
     {
         if(Game.LastEvent is not {} e)return;
         eventKind=e.Kind;
-        if(eventBook.Count==0||eventBook[^1]!=e)
+        bool newEvent=eventBook.Count==0||eventBook[^1]!=e;
+        if(newEvent)
         {
             eventBook.Add(e);
             if(eventBook.Count>8)eventBook.RemoveAt(0);
@@ -288,6 +304,7 @@ public partial class FreeSailingView : Control
         if(e.Kind=="arrival")
         {
             seaNotice.Dismiss();
+            if(newEvent)feedback.Arrived(Game.PortName(Game.Status.Port));
             paused=true;picker.Close();port=Game.Status.Port;tab="harbor";
             berthIndex=0;berthOpen=false;
             if(YuegangHarborView.Supports(port)){landing.Present(port,true);detailsOpen=false;}
@@ -368,7 +385,9 @@ public partial class FreeSailingView : Control
     void SetCourse()
     {
         if(sail.Disabled)return;
+        bool departed=!Game.AtSea;
         var r=Game.SetCourse(port);
+        if(r.Ok&&departed&&Game.AtSea)feedback.LeftPort(Game.PortName(port));
         if(r.Ok){phase=0;paused=false;landing.Hide();detailsOpen=false;seaNotice.Dismiss();}
         ShowEvent();Refresh();
     }
