@@ -695,6 +695,18 @@ func _test_optional_survey() -> bool:
 		_fail("海圖新印記應保留到大員，不得強制重複")
 		return false
 	print("FREE_SURVEY_REAL_HOLD_AND_ARRIVAL_OK")
+	var berth_day:=int(free.get_meta("day",0))
+	_key(KEY_L)
+	await _settle()
+	if not await _do("SurveyMemo_white-reef") or not bool(free.get_meta("survey_read_only",false)):
+		_fail("靠泊後應可從航簿免費重看白潮礁")
+		return false
+	if int(free.get_meta("day",0))!=berth_day or int(free.get_meta("survey_count",0))!=1:
+		_fail("重看航簿不應再耗一天或貼第二個印記")
+		return false
+	if not await _do("SurveyBack"):
+		return false
+	print("FREE_SURVEY_MEMO_FREE_LOOK_OK")
 	return await _do("ReturnTitle")
 
 func _test_origin_and_archive() -> bool:

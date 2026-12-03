@@ -10,7 +10,7 @@ public sealed partial class FreeVoyage
     private static readonly SurveyPlace[] SurveyPlaces=[
         new("white-reef","tayouan","yuegang","白潮礁","礁頂有半圈漆退的紅。它不像神蹟，倒像有人每一季都回來補一筆。",.50,.27),
         new("swallow-water","manila","tayouan","燕回水","一抹飛影從浪間抬起。連著飛回去的方向，留在空白海圖上吧。",.54,.14),
-        new("two-hills","nagasaki","tayouan","雙岬霧門","海霧移開時，兩邊的黑岬像沒闔緊的門。畫完，遠處已不見。",.48,.13)
+        new("two-hills","nagasaki","tayouan","雙岬霧門","霧打開兩道黑岬。畫完時，遠處又不見了。",.48,.13)
     ];
     private readonly List<FreeSurveyMark> surveyed=new();
     private IReadOnlyList<FreeSurveyMark>? surveyView;

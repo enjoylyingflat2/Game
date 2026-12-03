@@ -192,8 +192,10 @@ public partial class SeaAtlas : Control
                 surveyArt[mark.Id]=texture=ResourceLoader.Exists(path)?GD.Load<Texture2D>(path):null;
             }
             Vector2 at=P(mark.Lat,mark.Lon);
-            if(texture!=null)Icon(texture,at+new Vector2(0,11),25);
-            Type(at+new Vector2(15,15),mark.Name,13,new Color("#193d35"));
+            var slip=at+(mark.Id=="white-reef"?new Vector2(-44,53):new Vector2(12,-36));
+            DrawLine(at+(slip-at).Normalized()*8,slip,new Color("#5e8270"),1.2f,true);
+            if(texture!=null)Icon(texture,slip,24);
+            Type(slip+new Vector2(15,5),mark.Name,13,new Color("#193d35"));
         }
         foreach(var ship in Ships.OrderBy(x=>x.Player))
         {
