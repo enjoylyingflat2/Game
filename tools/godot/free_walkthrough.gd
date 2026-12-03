@@ -871,7 +871,8 @@ func _try_fog_deck() -> bool:
 		return false
 	if not await _do("MarketTab") or not await _choose("GoodSelector",3):
 		return false
-	if not await _do("QtyMin") or not await _do("QtyPlus") or not await _do("BuyOne"):
+	if int(free.get_meta("trade_qty",0))!=1 or not await _do("QtyPlus") or not await _do("BuyOne"):
+		_fail("要先真的裝兩件新貨，霧潮才有實際損失")
 		return false
 	if not await _do("JournalTab") or not await _desk_button("PrepareTideWatch"):
 		return false
