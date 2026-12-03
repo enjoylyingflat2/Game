@@ -87,11 +87,13 @@ public class DemoTests(ITestOutputHelper output)
             Assert.Equal((dispatch.Day,dispatch.Source,dispatch.Bid["silk"]),(q.QuoteDay,q.Source,q.BidCents));
             Assert.NotNull(q.DepartureBidCents);
         }
-        Assert.Equal(("tayouan","coast2"),(quotes[0].PortId,quotes[0].Source));
-        Assert.Equal(("manila","coast4"),(quotes[1].PortId,quotes[1].Source));
+        Assert.Equal("tayouan",quotes[0].PortId);
+        Assert.Equal("manila",quotes[1].PortId);
         Assert.True(quotes[0].QuoteDay>quotes[1].QuoteDay);
         Assert.True(quotes[1].QuoteDay>near.DepartureEstimate!.QuoteDay);
-        foreach(var courier in new[]{"coast2","coast4"})
+        // Scheduled couriers really meet the player. An autonomous ship is allowed to
+        // supersede an earlier letter, but its credited source must also have crossed the player.
+        foreach(var courier in new[]{"coast2","coast4"}.Concat(quotes.Select(q=>q.Source)).Distinct())
             Assert.Contains(near.RulesForTest.Meetings,m=>
                 (m.First=="player"&&m.Second==courier)||(m.Second=="player"&&m.First==courier));
 
