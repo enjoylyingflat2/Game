@@ -18,7 +18,11 @@ else
 fi
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
-timeout 115s "$godot" "${args[@]}" | tee "$log"
+timeout 115s "$godot" "${args[@]}" 2>&1 | tee "$log"
+if grep -E "(ERROR):.*(focus_entered|tree_exited)|^SCRIPT ERROR:" "$log"; then
+  printf '走查出現選單訊號或腳本錯誤。\n' >&2
+  exit 1
+fi
 grep -Fxq 'FREE_WALKTHROUGH_OK' "$log"
 if [[ -n "${screenshot_dir:-}" ]]; then
   for screenshot in 01-月港 02-航行 02b-海上換貨 03-大員 04-船傳商情; do test -s "$screenshot_dir/$screenshot.png"; done
