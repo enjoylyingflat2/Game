@@ -233,6 +233,7 @@ public sealed partial class FreeVoyage
         Note(result.Ok?"trade":"blocked",result.Ok
             ?$"{action}{CargoName(good)} {result.Units} 件；{(buy?"支出":"實收")} {Money(result.Cents)}。"
             :$"未能{action}{CargoName(good)}：{Explain(result.Reason)}。");
+        FollowRiverTrade(good,buy,result);
         return result;
     }
 
@@ -322,6 +323,7 @@ public sealed partial class FreeVoyage
             var fresh=DiscoverAtPort();
             if(knownOffer==null)selectedBuyer=papers.Values.Where(p=>p.DueDay>=world.Day).OrderBy(p=>p.DueDay).FirstOrDefault()?.Buyer??"";
             Note("offer-sold",LastOfferResult+BoardNews(fresh));
+            FollowRiverTrade(offer.Good,false,result,bulkPaper:true);
         }
         else Note("blocked",$"未能交貨：{Explain(result.Reason)}。");
         return result;

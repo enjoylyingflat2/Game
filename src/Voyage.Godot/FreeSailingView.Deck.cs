@@ -10,6 +10,7 @@ public partial class FreeSailingView
     private Button deckSwitch=null!;
     private Control deckStage=null!;
     private TextureRect deckPicture=null!;
+    private Texture2D? deckFairArt,deckFogArt;
     private Label deckCompass=null!;
     private bool deckOpen;
     private string deckSeason="";
@@ -26,9 +27,12 @@ public partial class FreeSailingView
         target.AddChild(deckStage);
         deckStage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         const string image="res://Art/Ui/sailing-deck-b.webp";
+        const string fogArt="res://Art/Ui/sailing-deck-fog-b.webp";
+        deckFairArt=ResourceLoader.Exists(image)?GD.Load<Texture2D>(image):null;
+        deckFogArt=ResourceLoader.Exists(fogArt)?GD.Load<Texture2D>(fogArt):null;
         deckPicture=new TextureRect{
             ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,StretchMode=TextureRect.StretchModeEnum.KeepAspectCovered,
-            MouseFilter=MouseFilterEnum.Ignore,Texture=ResourceLoader.Exists(image)?GD.Load<Texture2D>(image):null
+            Name="DeckPainting",MouseFilter=MouseFilterEnum.Ignore,Texture=deckFairArt
         };
         deckStage.AddChild(deckPicture);
         deckPicture.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -44,7 +48,7 @@ public partial class FreeSailingView
 
     void ToggleDeck()
     {
-        if(!Game.AtSea||Game.TideChoice!=null||surveyShowing||deckPicture.Texture==null)return;
+        if(!Game.AtSea||surveyShowing||deckFairArt==null)return;
         deckOpen=!deckOpen;
         picker.Close();
         Refresh();
@@ -53,11 +57,17 @@ public partial class FreeSailingView
     void RefreshDeck(bool inHarbor)
     {
         if(!Game.AtSea)deckOpen=false;
-        deckSwitch.Visible=Game.AtSea&&deckPicture.Texture!=null;
+        deckSwitch.Visible=Game.AtSea&&deckFairArt!=null;
         deckSwitch.Disabled=Game.TideChoice!=null||surveyShowing;
         deckSwitch.Text=deckOpen?"海圖 [K]":"甲板 [K]";
         deckStage.Visible=deckOpen&&Game.AtSea;
-        if(deckStage.Visible)deckSeason=Game.Status.Season;
+        bool fog=Game.TideChoice!=null&&deckFogArt!=null;
+        if(deckStage.Visible)
+        {
+            deckSeason=Game.Status.Season;
+            deckPicture.Texture=fog?deckFogArt:deckFairArt;
+        }
+        SetMeta("deck_fog_visible",deckStage.Visible&&fog);
         chart.Visible=!inHarbor&&!deckStage.Visible;
         SetMeta("deck_active",deckStage.Visible);
     }
