@@ -8,12 +8,12 @@
       "lat": 24.4,
       "lon": 118.09,
       "market": {
-        "silk": 650,
-        "porcelain": 710,
+        "silk": 900,
+        "porcelain": 900,
         "sugar": 1060,
-        "deerskin": 1580,
+        "deerskin": 1230,
         "copper": 1420,
-        "camphor": 1390,
+        "camphor": 1220,
         "agarwood": 1630,
         "rice": 1040
       }
@@ -24,14 +24,14 @@
       "lat": 23.0,
       "lon": 120.14,
       "market": {
-        "silk": 1390,
-        "porcelain": 1390,
-        "sugar": 810,
-        "deerskin": 680,
-        "copper": 1570,
-        "camphor": 780,
+        "silk": 1120,
+        "porcelain": 1050,
+        "sugar": 890,
+        "deerskin": 920,
+        "copper": 1750,
+        "camphor": 960,
         "agarwood": 1480,
-        "rice": 1170
+        "rice": 1250
       }
     },
     {
@@ -47,7 +47,7 @@
         "copper": 1040,
         "camphor": 1330,
         "agarwood": 1290,
-        "rice": 820
+        "rice": 740
       }
     },
     {
@@ -57,12 +57,12 @@
       "lon": 113.64,
       "market": {
         "silk": 840,
-        "porcelain": 830,
+        "porcelain": 780,
         "sugar": 1140,
         "deerskin": 1460,
         "copper": 1240,
         "camphor": 980,
-        "agarwood": 1170,
+        "agarwood": 1510,
         "rice": 1390
       }
     },
@@ -74,9 +74,9 @@
       "market": {
         "silk": 1490,
         "porcelain": 1420,
-        "sugar": 1670,
+        "sugar": 1900,
         "deerskin": 1540,
-        "copper": 690,
+        "copper": 650,
         "camphor": 1150,
         "agarwood": 1750,
         "rice": 1280
@@ -89,12 +89,12 @@
       "lon": 108.45,
       "market": {
         "silk": 1050,
-        "porcelain": 1510,
-        "sugar": 730,
+        "porcelain": 1650,
+        "sugar": 700,
         "deerskin": 1310,
         "copper": 1460,
         "camphor": 1430,
-        "agarwood": 670,
+        "agarwood": 650,
         "rice": 750
       }
     }
