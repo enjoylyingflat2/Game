@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Run from the directory of the extracted Linux release under xvfb-run.
+set -euo pipefail
+test -x ./Voyage
+scratch=$(mktemp -d)
+trace=$scratch/trace
+touch "$trace"
+pid=
+cleanup() {
+  if [[ -n $pid ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi
+  cat "$trace"
+  rm -f "$trace"
+  rm -rf "$scratch"
+}
+trap cleanup EXIT
+env -u DOTNET_ROOT -u DOTNET_ROOT_X64 PATH=/usr/bin:/bin XDG_DATA_HOME="$scratch/data" \
+  ./Voyage --display-driver x11 --audio-driver Dummy --resolution 1120x680 --position 0,0 -- --export-input-trace >"$trace" 2>&1 &
+pid=$!
+die() { echo "Exported mouse walkthrough: $*" >&2; exit 1; }
+health() {
+  kill -0 "$pid" 2>/dev/null || die 'Voyage exited'
+  if grep -Eiq '(^[[:space:]]*(SCRIPT ERROR|ERROR):|focus_entered|tree_exited)' "$trace"; then
+    die 'Godot reported an error'
+  fi
+}
+offset=0
+await_line() {
+  local kind=$1 name=$2 found
+  for ((i=0; i<150; i++)); do
+    health
+    found=$(tail -n "+$((offset + 1))" "$trace" | awk -v kind="$kind" -v name="$name" '$1 == kind && $2 == name { line=$0 } END { print line }')
+    if [[ -n $found ]]; then printf '%s\n' "$found"; return; fi
+    sleep .1
+  done
+  die "missing $kind $name after line $offset"
+}
+window=
+for ((i=0; i<150; i++)); do
+  health
+  window=$(xdotool search --onlyvisible --pid "$pid" 2>/dev/null | head -n 1 || true)
+  [[ -z $window ]] || break
+  sleep .1
+done
+[[ -n $window ]] || die 'visible X11 window not found'
+click() {
+  local hit marker name x y geometry
+  hit=$(await_line EXPORT_HIT "$1")
+  read -r marker name x y <<<"$hit"
+  [[ $x =~ ^[0-9]+([.][0-9]+)?$ && $y =~ ^[0-9]+([.][0-9]+)?$ ]] || die "invalid coordinates: $hit"
+  x=${x%%.*}
+  y=${y%%.*}
+  geometry=$(xdotool getwindowgeometry --shell "$window")
+  grep -qx WIDTH=1120 <<<"$geometry" && grep -qx HEIGHT=680 <<<"$geometry" || die "unexpected viewport: $geometry"
+  ((x > 0 && x < 1120 && y > 0 && y < 680)) || die "control outside viewport: $hit"
+  offset=$(wc -l <"$trace")
+  xdotool mousemove --window "$window" "$x" "$y" click 1
+}
+click Action0
+click MarketTab
+for pane in market report; do
+  if [[ $pane == market ]]; then
+    selector=GoodSelector
+    choices=MarketChoice
+  else
+    click ReportsTab
+    selector=ReportGoodSelector
+    choices=ReportChoice
+  fi
+  seen=()
+  for n in 1 2 3 4; do
+    click "$selector"
+    click "$choices$n"
+    pick=$(await_line EXPORT_PICK "$pane")
+    read -r marker id commodity extra <<<"$pick"
+    [[ -n $commodity && -z $extra ]] || die "invalid pick: $pick"
+    for prior in "${seen[@]}"; do
+      [[ $commodity != "$prior" ]] || die "two different items returned $commodity"
+    done
+    seen+=("$commodity")
+  done
+done
+sleep 1
+health
+echo EXPORTED_X11_MOUSE_WALKTHROUGH_OK

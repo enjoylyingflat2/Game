@@ -177,6 +177,14 @@ jobs:
           grep -Fx VOYAGE_DEMO_TITLE_READY "$RUNNER_TEMP/voyage-linux.log"
           ! grep -E '^(SCRIPT ERROR|ERROR):' "$RUNNER_TEMP/voyage-linux.log" || exit 1
           echo LINUX_DEMO_START_OK
+      - name: 以實際滑鼠操作 Linux 匯出包
+        run: |
+          if ! command -v xdotool >/dev/null || ! command -v xvfb-run >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq xdotool xvfb
+          fi
+          cd "$RUNNER_TEMP/voyage-smoke"
+          xvfb-run -a -s '-screen 0 1280x800x24' bash "$GITHUB_WORKSPACE/tools/godot/exported_mouse_walkthrough.sh"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Voyage-Linux-x64

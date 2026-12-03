@@ -15,16 +15,18 @@ func _settle() -> void:
 	for n in 4:
 		await process_frame
 
-func _key(key: int) -> void:
+func _key(key: int, control_held: bool=false, unicode: int=0) -> void:
 	for down in [true,false]:
 		var event := InputEventKey.new()
 		event.keycode = key
 		event.physical_keycode = key
 		event.pressed = down
+		event.ctrl_pressed = control_held
+		event.unicode = unicode
 		root.push_input(event,true)
 
-func _click(button: Button) -> bool:
-	if not button or not button.is_visible_in_tree() or button.disabled:
+func _click(button: Control) -> bool:
+	if not button or not button.is_visible_in_tree() or (button is BaseButton and button.disabled):
 		_fail("找不到可用按鈕")
 		return false
 	var point := button.get_global_rect().get_center()
@@ -70,29 +72,50 @@ func _keyboard_accept(id: String) -> bool:
 	_fail("Tab 到不了：" + id)
 	return false
 
-func _choose(id: String, index: int) -> bool:
-	var selector := _button(id) as OptionButton
-	if not selector or selector.disabled or index>=selector.item_count:
-		_fail("選單不可操作：" + id)
+func _choose(id: String, index: int, check_mixed: bool=false) -> bool:
+	if not await _do(id):
 		return false
-	if not await _click(selector):
+	var panel := free.find_child("CargoPickerOverlay",true,false) as Control
+	if not panel or not panel.is_visible_in_tree():
+		_fail("同畫面選單沒有打開：" + id)
 		return false
-	var menu := selector.get_popup()
-	if not menu.visible:
-		_fail("選單未彈出：" + id)
+	if check_mixed:
+		var silk := _button("ReportChoice0")
+		var porcelain := _button("ReportChoice1")
+		if not silk or not porcelain or not silk.text.contains("船上 3") or not porcelain.text.contains("船上 1"):
+			_fail("海上商情沒有可選的混裝貨物")
+			return false
+	var prefix := "MarketChoice" if id=="GoodSelector" else "ReportChoice"
+	if not await _keyboard_accept(prefix+str(index)):
 		return false
-	for n in selector.item_count+1:
-		if menu.get_focused_item()==index:
-			_key(KEY_ENTER)
-			await _settle()
-			if selector.selected!=index:
-				_fail("選項沒有套用：" + id)
-				return false
-			return true
-		_key(KEY_DOWN)
-		await process_frame
-	_fail("方向鍵無法選擇貨物：" + id)
-	return false
+	if panel.is_visible_in_tree():
+		_fail("選完後沒有收合：" + id)
+		return false
+	return true
+
+func _blocked_quantity() -> bool:
+	var spin := free.find_child("TradeQuantity",true,false) as SpinBox
+	var buy := _button("BuyOne")
+	if not spin or not buy:
+		_fail("沒有批量輸入或買入按鈕")
+		return false
+	var button_y := buy.get_global_rect().position.y
+	if not await _click(spin.get_line_edit()):
+		return false
+	_key(KEY_A,true)
+	_key(KEY_3,false,51)
+	_key(KEY_6,false,54)
+	_key(KEY_ENTER)
+	await _settle()
+	var label := free.find_child("TradeHint",true,false) as Label
+	if int(free.get_meta("trade_qty",0))!=36 or not buy.disabled or not label or not label.text.contains("剩餘可買"):
+		_fail("超過可買量時，應保留件數並說還能買幾件")
+		return false
+	if absf(buy.get_global_rect().position.y-button_y)>1.0:
+		_fail("改件數讓買賣按鈕跳位")
+		return false
+	print("FREE_TRADE_LAYOUT_OK")
+	return true
 
 func _shot(name: String) -> bool:
 	if folder.is_empty():
@@ -137,7 +160,7 @@ func _run() -> void:
 	if start_day<0 or start_point==Vector2.ZERO or int(free.get_meta("moving_ships",0))<1:
 		_fail("缺少可信的船位、時間或正在航行的對手")
 		return
-	if not await _do("MarketTab") or not await _do("BuyMax"):
+	if not await _do("MarketTab") or not await _blocked_quantity() or not await _do("BuyMax"):
 		return
 	if int(free.get_meta("trade_qty",-1))!=int(free.get_meta("buy_max",0)) or int(free.get_meta("cash_cents",-1))!=start_cash:
 		_fail("買上限應只填件數，不應當場扣款")
@@ -193,11 +216,7 @@ func _run() -> void:
 	if free.get_meta("report_focus","")!="manila" or int(free.get_meta("report_focus_eta",-1))<=0:
 		_fail("目前航向馬尼拉，即使沒有新報價也應保留列")
 		return
-	var report_choice := _button("ReportGoodSelector") as OptionButton
-	if not report_choice or report_choice.disabled or not report_choice.get_item_text(0).contains("船上 3") or not report_choice.get_item_text(1).contains("船上 1"):
-		_fail("海上商情沒有可選的混裝貨物")
-		return
-	if not await _choose("ReportGoodSelector",1):
+	if not await _choose("ReportGoodSelector",1,true):
 		return
 	if free.get_meta("report_good","")!="porcelain" or free.get_meta("report_focus","")!="manila":
 		_fail("海上選瓷器後仍應保留馬尼拉")
