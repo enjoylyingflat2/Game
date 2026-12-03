@@ -80,6 +80,7 @@ public partial class FirstVoyageView : Control
     void LayoutTitle(bool title)
     {
         _coverMode=title&&_cover!=null;
+        if(!title)openingStrip?.Hide();
         if(_cover!=null)_cover.Visible=_coverMode;
         _margins.OffsetLeft=_coverMode?61:32;
         _margins.OffsetTop=_coverMode?108:20;
@@ -133,13 +134,24 @@ public partial class FirstVoyageView : Control
         }
     }
     private int originIndex;
+    private PanelContainer? openingStrip;
 
     OptionButton AddOpeningChoice()
     {
+        // This optional strip must not change the minimum height of the main title actions.
+        if(openingStrip!=null){RemoveChild(openingStrip);openingStrip.QueueFree();}
+        openingStrip=new PanelContainer{Name="FreeOriginRow"};
+        openingStrip.AddThemeStyleboxOverride("panel",Box(new Color("#f3e5c9eb"),Stroke,1,6,12,6));
+        AddChild(openingStrip);
+        openingStrip.AnchorTop=openingStrip.AnchorBottom=1;
+        openingStrip.OffsetLeft=_coverMode?62:32;openingStrip.OffsetRight=480;
+        openingStrip.OffsetTop=-152;openingStrip.OffsetBottom=-108;
         var row=new HBoxContainer();
         row.AddThemeConstantOverride("separation",8);
-        _detail.AddChild(row);
-        row.AddChild(Words("出身",15,DarkInk));
+        openingStrip.AddChild(row);
+        var title=Words("出身",15,DarkInk);
+        title.AutowrapMode=TextServer.AutowrapMode.Off;
+        row.AddChild(title);
         var pick=new OptionButton{Name="FreeOriginChoice",CustomMinimumSize=new Vector2(154,32),
             MouseDefaultCursorShape=CursorShape.PointingHand};
         pick.AddThemeFontSizeOverride("font_size",15);
@@ -152,6 +164,9 @@ public partial class FirstVoyageView : Control
         pick.Selected=originIndex;
         row.AddChild(pick);
         var brief=Words("",14,DarkInk);
+        brief.AutowrapMode=TextServer.AutowrapMode.Off;
+        brief.TextOverrunBehavior=TextServer.OverrunBehavior.TrimEllipsis;
+        brief.SizeFlagsHorizontal=SizeFlags.ExpandFill;
         row.AddChild(brief);
         void Present()
         {
@@ -220,7 +235,7 @@ public partial class FirstVoyageView : Control
             SetMeta("free_resumed",restored!=null);
             SetMeta("free_origin",view.Game.Origin.Id);
             view.Leave=()=>{RemoveChild(view);view.QueueFree();ShowTitle();};
-            _margins.Hide();if(_cover!=null)_cover.Hide();SetMeta("stage_id","free");AddChild(view);
+            _margins.Hide();openingStrip?.Hide();if(_cover!=null)_cover.Hide();SetMeta("stage_id","free");AddChild(view);
             view.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         }
         catch(Exception e){ShowFailure(e);}
