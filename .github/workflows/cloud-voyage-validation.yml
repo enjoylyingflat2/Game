@@ -1,0 +1,39 @@
+name: 航海切片雲端驗收
+on:
+  push:
+    branches: ['cloud/voyage-first-batch-20261203']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: 安裝 .NET 10 和 Godot 4.7.2 .NET
+        id: setup
+        run: |
+          bash tools/cloud/setup.sh
+          printf '%s\n' "$HOME/.dotnet" "$HOME/godot" >> "$GITHUB_PATH"
+          printf 'DOTNET_ROOT=%s\n' "$HOME/.dotnet" >> "$GITHUB_ENV"
+      - name: 建置方案
+        run: dotnet build src/Voyage.slnx
+      - name: 執行測試
+        run: dotnet test src/Voyage.slnx --no-build --logger 'console;verbosity=normal'
+      - name: 建置 Godot C#
+        run: godot --headless --path src/Voyage.Godot --build-solutions --quit
+      - name: 100 局 × 3 年
+        run: dotnet run -c Release --project src/Voyage.Sim -- --runs 100 --years 3 --seed 1628 --out artifacts/sim
+      - name: 首航真實輸入與截圖
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: xvfb-run -a bash tools/godot/walkthrough.sh artifacts/首航.png
+      - name: 保留驗收輸出
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: voyage-cloud-validation
+          path: artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
