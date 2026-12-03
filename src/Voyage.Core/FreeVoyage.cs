@@ -15,6 +15,7 @@ public sealed record FreeIntelRow(string Port,string PortName,bool Focused,int D
     string? Date,int? AgeNow,int? AgeAtArrival,string? Source);
 public sealed record FreeEvent(string Kind,string Message,int Day);
 public sealed record FreeVisit(string Port,string Name,int Day);
+public sealed record FreeTavernClue(string Keeper,string Good,string GoodName,int Held,bool UsedHold,FreeIntelRow? Lead);
 public sealed record FreeBuyerOffer(string Good,string GoodName,int Units,long TotalCents,string BuyerName,
     string PostedDate,string DueDate,int DaysLeft,string Port,string PortName,int EtaDays,int Held,
     string State,bool CanDeliver,long? LocalMarketCents);
@@ -159,6 +160,22 @@ public sealed class FreeVoyage
             .ThenBy(p=>p.Port,StringComparer.Ordinal).FirstOrDefault();
         if(rows.Count<3&&extra!=null)rows.Add(extra);
         return rows.ToArray();
+    }
+
+    // The keeper interprets this captain's delivered papers; asking never creates a quote,
+    // advances time or reads the destination's counter. A named character, not a price oracle.
+    public FreeTavernClue? YuegangClue(bool preferHold)
+    {
+        var player=world.Observe(Player);
+        if(player.Port!="yuegang")return null;
+        var ordered=catalog.Goods.OrderBy(g=>g.Id,StringComparer.Ordinal).ToArray();
+        var carried=preferHold?ordered.Where(g=>player.Cargo.GetValueOrDefault(g.Id)>0)
+            .OrderByDescending(g=>player.Cargo[g.Id]).FirstOrDefault():null;
+        var good=carried??ordered.FirstOrDefault(g=>g.Id=="silk")??ordered[0];
+        var lead=CompareReports(good.Id).Where(q=>q.BidCents.HasValue)
+            .OrderBy(q=>q.AgeAtArrival).ThenBy(q=>q.DaysToPort)
+            .ThenByDescending(q=>q.BidCents).ThenBy(q=>q.Port,StringComparer.Ordinal).FirstOrDefault();
+        return new("沈照汐",good.Id,good.Name,player.Cargo.GetValueOrDefault(good.Id),carried!=null,lead);
     }
 
     private DateOnly CalendarDate(int day)
