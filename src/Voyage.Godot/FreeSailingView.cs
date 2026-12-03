@@ -189,7 +189,10 @@ public partial class FreeSailingView : Control
         sellMax=Act(quick,"SellMax","全賣量",()=>FillMaximum(false));
         tradeHint=Line(market,"",14,Gold);
         tradeHint.CustomMinimumSize=new Vector2(0,19);tradeHint.Name="TradeHint";
-        marketLedger=Act(market,"MarketReceipts","碼頭近帳",()=>{receiptsOpen=!receiptsOpen;Refresh();});
+        var marketBookRow=Row(market);
+        marketLedger=Act(marketBookRow,"MarketReceipts","碼頭近帳",()=>{receiptsOpen=!receiptsOpen;Refresh();});
+        marketLedger.SizeFlagsHorizontal=SizeFlags.ExpandFill;
+        AddHallControls(marketBookRow);
         receipts=Line(market,"",14,Muted);
         reports=Col(rail);Line(reports,"船傳商情",21,Gold);
         reportGoods=Act(reports,"ReportGoodSelector","",()=>OpenPicker(true));
@@ -507,6 +510,7 @@ public partial class FreeSailingView : Control
             $"\n單件　買 {Money(item.AskCents)}　賣 {Money(item.BidCents)}　庫存 {item.Stock}";
         tradeHint.Text=(!dock||preview.BuyCents!=null)?"":preview.MaxBuy>0?$"這筆 {n} 件，剩餘可買 {preview.MaxBuy} 件。":
             EmptyBuyHint(Game.TradePreview(good,1).BuyBlock);
+        RefreshHall(dock);
         receipts.Visible=receiptsOpen;
         marketLedger.Text=receiptsOpen?"收起近帳":"碼頭近帳";
         if(receiptsOpen)

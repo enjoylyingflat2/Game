@@ -115,6 +115,7 @@ public sealed partial class FreeVoyage
                 case "deliver":result.DeliverOffer();break;
                 case "courier-letter":result.CourierLetterAction(step.Target);break;
                 case "crew":if(!result.RecruitLin())throw BadDock("夥伴上船時機不符");break;
+                case "hall":result.UpgradeHall();break;
             }
         }
         if(result.AtSea||result.world.Day!=payload.Day||result.CurrentDockDigest()!=payload.State)
@@ -151,6 +152,7 @@ public sealed partial class FreeVoyage
             "course" or "select-offer"=>step.Quantity==0,
             "courier-letter"=>step.Quantity==0&&ValidCourierAction(step.Target),
             "crew"=>step.Quantity==0&&step.Target=="lin",
+            "hall"=>step.Quantity==0&&step.Target.Length==0,
             _=>false
         };
     }
