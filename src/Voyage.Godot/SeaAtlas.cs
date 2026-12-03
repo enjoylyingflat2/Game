@@ -14,6 +14,7 @@ public partial class SeaAtlas : Control
     public FreeShip[] Ships=[];
     public FreePoint[] Course=[];
     public string Selected="";
+    string hovered="";
     readonly Dictionary<string,Button> pins=new();
     static readonly Color Sea=new("#173e4b"),Grid=new("#30545b"),Land=new("#b5ad8b"),Shore=new("#e3d0a3"),
         Gold=new("#ffd28a"),Coral=new("#f88b71"),Jade=new("#a2cfbb"),Paper=new("#e7e0c4");
@@ -34,10 +35,12 @@ public partial class SeaAtlas : Control
         ClipContents=true;CustomMinimumSize=new Vector2(400,340);
         foreach(var p in Game.Ports)
         {
-            var b=new Button{Name="Port_"+p.Id,Text="◉ "+p.Name,MouseDefaultCursorShape=CursorShape.PointingHand,TooltipText=p.Specialty};
+            var b=new Button{Name="Port_"+p.Id,Text="◉ "+p.Name,MouseDefaultCursorShape=CursorShape.PointingHand};
             var box=new StyleBoxFlat{BgColor=new Color("#193943"),BorderColor=new Color("#bfab7c"),BorderWidthBottom=1,ContentMarginLeft=4,ContentMarginRight=4};
             b.AddThemeStyleboxOverride("normal",box);b.AddThemeFontSizeOverride("font_size",15);b.AddThemeColorOverride("font_color",Paper);AddChild(b);pins[p.Id]=b;
             string id=p.Id;b.Pressed+=()=>SelectPort(id);
+            b.MouseEntered+=()=>{hovered=id;QueueRedraw();};
+            b.MouseExited+=()=>{if(hovered==id)hovered="";QueueRedraw();};
         }
         Resized+=PositionPorts;PositionPorts();
     }
@@ -84,6 +87,7 @@ public partial class SeaAtlas : Control
         }
         var baseY=Size.Y-57;DrawRect(new Rect2(0,baseY,Size.X,60),new Color("#142f39"));
         Type(new(12,baseY+23),"▲ 自船",15,Gold);Type(new(89,baseY+23),"▲ 競商",15,Coral);Type(new(164,baseY+23),"▲ 沿岸船",15,Jade);
-        Type(new(12,baseY+46),"點港名選港　／　金線：現行航向　／　虛線：商路　／　北向上",14,Paper);
+        var hover=Game.Ports.FirstOrDefault(p=>p.Id==hovered);
+        Type(new(12,baseY+46),hover!=null?$"{hover.Name}    在地貨：{hover.Specialty}":"點港名選港　／　金線：現行航向　／　虛線：商路　／　北向上",14,Paper);
     }
 }

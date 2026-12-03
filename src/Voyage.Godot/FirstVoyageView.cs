@@ -100,6 +100,7 @@ public partial class FirstVoyageView : Control
         _detail.AddChild(Words("初次掌舵？首航教學帶你讀信、裝貨，並在海上做一次交易抉擇。",16,QuietInk));
         _status.Text="六港商路　｜　季風與信船";
         SetActions(["自由航行","首航教學"],i=>{if(i==1)StartVoyage(0);else OpenFree();});
+        ExportInputTrace.Hits(this,_orders.GetNode<Button>("Action0"));
     }
     void OpenFree()
     {

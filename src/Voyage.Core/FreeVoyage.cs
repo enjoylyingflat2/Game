@@ -249,7 +249,7 @@ public sealed class FreeVoyage
 
     private static string Explain(string reason)=>reason switch {
         "at-sea"=>"海上不能操作港口櫃檯", "quantity"=>"件數至少為一", "stock"=>"港口存貨不足，其他商船也在買",
-        "quota"=>"這個五日交易窗的基本額度已用完", "capacity"=>"貨艙空位不夠", "cash"=>"現金不足",
+        "quota"=>"超過本交易窗的剩餘額度", "capacity"=>"貨艙空位不夠", "cash"=>"現金不足",
         "cargo"=>"船上沒有足夠貨物", "supplies"=>"存糧撐不到那個港", "supplies-limit"=>"船上最多裝 120 天補給",
         "route"=>"已在這個港或走同一條航線", "port"=>"找不到港口", "good"=>"找不到這項貨物", _=>reason
     };
