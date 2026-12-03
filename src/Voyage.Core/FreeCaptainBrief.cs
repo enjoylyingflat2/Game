@@ -33,6 +33,9 @@ public sealed partial class FreeVoyage
             cards.Add(new("paper",offer.Port,$"{offer.BuyerName}收{offer.GoodName}",
                 $"{offer.Units} 件在船上，{offer.DueDate} 前交到{offer.PortName}。船單整批 {Money(offer.TotalCents)}。"));
 
+        if(cards.Count<2&&RigJobReady&&fittedRig=="")
+            cards.Add(new("rig","yuegang","換一個真正用得上的船裝",
+                $"帶 {Money(RefitCostCents)} 銀到月港造船棚。擴 {RefitExtraHold} 艙，或每趟多一次借風，任選一項。"));
         if(cards.Count<2&&BestCarriedLead(status,cards.Select(c=>c.Port).ToHashSet(StringComparer.Ordinal)) is {} trade)
             cards.Add(trade);
         if(cards.Count<2&&MissingPort(status,cards.Select(c=>c.Port).ToHashSet(StringComparer.Ordinal)) is {} explore)

@@ -8,7 +8,7 @@ namespace Voyage.Presentation;
 public partial class YuegangHarborView : Control
 {
     public Action Market=null!,Tavern=null!,Supplies=null!,Chart=null!;
-    public Action BackToDock=()=>{};
+    public Action BackToDock=()=>{},Workshop=()=>{};
     public string PortId {get;private set;}="yuegang";
     public bool TavernRoomLoaded=>inRoom&&roomArt.Texture!=null;
     public bool MarketRoomLoaded=>inMarket&&roomArt.Texture!=null;
@@ -19,7 +19,7 @@ public partial class YuegangHarborView : Control
         (skin.Room!=null&&ResourceLoader.Exists(skin.Room)||skin.SpareRoom!=null&&ResourceLoader.Exists(skin.SpareRoom));
     TextureRect exterior=null!,roomArt=null!,keeper=null!;
     Label title=null!,pending=null!;
-    Button exitRoom=null!;
+    Button exitRoom=null!,workshopDoor=null!;
     bool inRoom,inMarket,integratedKeeper;
     string artRoomPort="";
     string loadedPort="";
@@ -58,6 +58,8 @@ public partial class YuegangHarborView : Control
         DoorAt("YuegangMarket","交易所",Market,.12f,.70f);
         DoorAt("YuegangTavern","望潮酒館",Tavern,.36f,.56f);
         DoorAt("YuegangSupplies","補給碼頭",Supplies,.85f,.79f);
+        workshopDoor=Door("YuegangWorkshop","造船棚",Workshop);
+        AddChild(workshopDoor);
 
         badgeBand=Band("#233e35",.88f);
         Anchored(badgeBand,0,1,0,1,12,-48,218,-12);
@@ -121,6 +123,7 @@ public partial class YuegangHarborView : Control
         exitRoom.Visible=interior;exitRoom.Name=inMarket?"MarketBackToDock":"TavernBackToDock";
         badgeBand.Visible=!interior;
         foreach(var door in doors)door.Control.Visible=!interior;
+        workshopDoor.Visible=!interior&&PortId=="yuegang";
         pending.Visible=interior?roomArt.Texture==null:!ArtLoaded;
         pending.Text=interior?(inMarket?"交易所底圖尚未裝入":"酒館底圖尚未裝入"):skin.Place+"水彩底圖尚未裝入";
         title.Text=skin.Place+"　／　"+(inRoom?skin.Tavern:inMarket?skin.Market:skin.Caption);
@@ -178,11 +181,13 @@ public partial class YuegangHarborView : Control
         float scale=Math.Max(Size.X/sourceSize.X,Size.Y/sourceSize.Y);
         var drawn=sourceSize*scale;
         var start=(Size-drawn)*.5f;
-        foreach(var entry in doors)
+        foreach(var entry in doors)Place(entry.Control,entry.Point);
+        Place(workshopDoor,new Vector2(.57f,.77f));
+        void Place(Button control,Vector2 point)
         {
-            Vector2 hit=start+entry.Point*drawn;
-            entry.Control.Size=new Vector2(130,42);
-            entry.Control.Position=new Vector2(
+            Vector2 hit=start+point*drawn;
+            control.Size=new Vector2(130,42);
+            control.Position=new Vector2(
                 Math.Clamp(hit.X-65,8,Math.Max(8,Size.X-138)),
                 Math.Clamp(hit.Y,58,Math.Max(58,Size.Y-60)));
         }

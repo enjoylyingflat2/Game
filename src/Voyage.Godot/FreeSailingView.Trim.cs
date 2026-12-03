@@ -20,9 +20,9 @@ public partial class FreeSailingView
         var data=Game.SailTrim;
         trimDeck.Visible=deckStage.Visible&&!helmOpen&&Game.TideChoice==null&&!surveyShowing;
         trimDeck.Disabled=!data.Available;
-        trimDeck.Text=data.Available?"借風快航 [U]":"借風 [U]";
+        trimDeck.Text=data.Available?(Game.SailUsesLeft>1?$"借風 ×{Game.SailUsesLeft} [U]":"借風快航 [U]"):"借風 [U]";
         trimDeck.TooltipText=data.Available
-            ?$"{data.Reason} 行後餘 {data.AfterRemaining} 日航程、{data.AfterSupplies} 日糧。":data.Reason;
+            ?$"{data.Reason} 這趟可借風 {Game.SailUsesLeft} 次；行後餘 {data.AfterRemaining} 日航程、{data.AfterSupplies} 日糧。":data.Reason;
         SetMeta("full_sail_ready",trimDeck.Visible&&data.Available);
     }
 

@@ -689,6 +689,35 @@ func _test_river_ledger() -> bool:
 	print("FREE_RIVER_LEDGER_REAL_SETTLEMENT_OK")
 	return true
 
+func _verify_workshop_after_river() -> bool:
+	if not await _do("HarborTab") or not await _do("Port_yuegang"):
+		return false
+	if int(free.get_meta("course_refill_days",0))>0 and not await _do("SupplyForCourse"):
+		return false
+	if not await _sail_extra_harbor("yuegang") or not await _do("YuegangWorkshop"):
+		return false
+	var cash := int(free.get_meta("cash_cents",-1))
+	var day := int(free.get_meta("day",-1))
+	var food := int(free.get_meta("supplies",-1))
+	var hold := int(free.get_meta("capacity",-1))
+	if not bool(free.get_meta("workshop_open",false)) or not bool(free.get_meta("workshop_art_ready",false)) or not bool(free.get_meta("workshop_can_install",false)):
+		_fail("真帳完成後，回月港造船棚應看得到專屬原畫與實際改裝")
+		return false
+	if not await _do("RigWide") or not await _shot("17-月港真造船棚"):
+		return false
+	if int(free.get_meta("cash_cents",-1))!=cash or int(free.get_meta("day",-1))!=day:
+		_fail("試看船裝規格不應先扣銀或改期")
+		return false
+	if not await _do("RigCommit") or free.get_meta("workshop_rig","")!="wide":
+		return false
+	if int(free.get_meta("cash_cents",0))!=cash-3000 or int(free.get_meta("day",0))!=day or int(free.get_meta("supplies",0))!=food or int(free.get_meta("capacity",0))!=hold+12:
+		_fail("應只扣 30 銀真裝 12 艙，不改港、日期或船糧")
+		return false
+	if not await _shot("18-寬艙真正完成") or not await _do("WorkshopBack"):
+		return false
+	print("FREE_RIG_REFIT_ACTUAL_PAID_CONTROL_OK")
+	return true
+
 func _test_optional_survey() -> bool:
 	if not await _click(current_scene.get_node_or_null("%Orders/Action0") as Button):
 		return false
@@ -1194,6 +1223,8 @@ func _run() -> void:
 	if not await _test_course_refill():
 		return
 	if not await _test_hall():
+		return
+	if not await _verify_workshop_after_river():
 		return
 	if not await _do("ReturnTitle") or current_scene.get_meta("stage_id","")!="title":
 		_fail("完成兩張船單後應仍可回標題")

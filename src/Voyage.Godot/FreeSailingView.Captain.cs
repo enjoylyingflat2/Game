@@ -92,7 +92,9 @@ public partial class FreeSailingView
             cabinMarks[i].Visible=card.Port!=here;
             cabinMarks[i].Text="標記 "+Game.PortName(card.Port);
             cabinMarks[i].SetMeta("captain_target",card.Port);
-            cabinMarket[i].Visible=card.CanPreviewMarket;
+            bool shop=card.Activity=="rig"&&here=="yuegang";
+            cabinMarket[i].Visible=card.CanPreviewMarket||shop;
+            cabinMarket[i].Text=shop?"到造船棚":"查本港貨";
         }
         SetMeta("captain_brief_count",cabinBrief.Length);
     }
@@ -140,6 +142,10 @@ public partial class FreeSailingView
     {
         if(!cabinOpen||row>=cabinBrief.Length||Game.AtSea)return;
         var c=cabinBrief[row];
+        if(c.Activity=="rig"&&Game.Status.Port=="yuegang")
+        {
+            CloseCabin(false);OpenWorkshop();return;
+        }
         if(!c.CanPreviewMarket||c.Good.Length==0||c.Quantity<1)return;
         CloseCabin(false);
         good=c.Good;quantity.Value=c.Quantity;Page("market");

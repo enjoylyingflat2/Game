@@ -125,7 +125,7 @@ public partial class FreeSailingView : Control
         SetMeta("inspected_ship","");
         landing=new YuegangHarborView{Name="YuegangHarbor",Market=()=>Page("market"),
             Tavern=()=>Page("tavern"),Supplies=()=>Page("supplies"),Chart=ReturnChart,
-            BackToDock=()=>{detailsOpen=false;tab="harbor";Refresh();DeskTop();},Visible=false};
+            BackToDock=()=>{detailsOpen=false;tab="harbor";Refresh();DeskTop();},Workshop=OpenWorkshop,Visible=false};
         chartPanel.AddChild(landing);landing.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddDeckStage(chartPanel);
         drawer=new PanelContainer{Name="DetailsDrawer",CustomMinimumSize=new Vector2(366,0)};
@@ -269,7 +269,7 @@ public partial class FreeSailingView : Control
         Act(bottom,"JournalTab","航簿 [L]",()=>Page("journal"));
         picker=new CargoPickerOverlay{Name="CargoPickerOverlay"};AddChild(picker);
         port=Game.Status.Port;if(YuegangHarborView.Supports(port))landing.Present(port,false);
-        AddTideOverlay(middle);AddSurveyView(middle);AddCabinView();
+        AddTideOverlay(middle);AddSurveyView(middle);AddCabinView();AddWorkshop();
         SetMeta("mode","free");ShowEvent();Refresh();
         if(landing.ArtLoaded)GD.Print("VOYAGE_YUEGANG_ART_READY");
         if(chart.ArtLoaded)GD.Print("VOYAGE_SEA_ART_READY");
@@ -481,7 +481,7 @@ public partial class FreeSailingView : Control
         bool indoors=inHarbor&&YuegangHarborView.SupportsTavern(s.Port)&&tab=="tavern";
         landing.ToggleRoom(indoors,inHarbor&&tab=="market");
         if(!inHarbor&&(tab is "tavern" or "supplies"))tab="harbor";
-        RefreshDeck(inHarbor);RefreshHelm(s);RefreshFullSail();RefreshCabin();seaNotice.ReadingPlan(helmOpen||cabinOpen);sail.Visible=!inHarbor;
+        RefreshDeck(inHarbor);RefreshHelm(s);RefreshFullSail();RefreshCabin();RefreshWorkshop();seaNotice.ReadingPlan(helmOpen||cabinOpen||workshopOpen);sail.Visible=!inHarbor;
         ArrangeStage(inHarbor);details.Text=detailsOpen?"收起 [D]":"船務 [D]";
         portTitle.Text="月港信局";
         foreach(var pair in tabButtons)pair.Value.SetPressedNoSignal(pair.Key==tab);
@@ -587,7 +587,7 @@ public partial class FreeSailingView : Control
         SetMeta("report_good",reportGood);SetMeta("report_focus",focus?.Port??"");
         SetMeta("report_focus_known",focus?.BidCents!=null);SetMeta("report_focus_eta",focus?.DaysToPort??-1);
         SetMeta("report_focus_age_at_arrival",focus?.AgeAtArrival??-1);
-        SetMeta("port",s.Port);SetMeta("destination",s.Destination);SetMeta("day",s.Day);SetMeta("cargo",s.Cargo);SetMeta("cash_cents",s.Cash);SetMeta("supplies",s.Supplies);SetMeta("paused",paused);SetMeta("speed",speed);SetMeta("selected_port",port);SetMeta("event_kind",eventKind);SetMeta("ship_count",ships.Length);
+        SetMeta("port",s.Port);SetMeta("destination",s.Destination);SetMeta("day",s.Day);SetMeta("cargo",s.Cargo);SetMeta("capacity",s.Capacity);SetMeta("cash_cents",s.Cash);SetMeta("supplies",s.Supplies);SetMeta("paused",paused);SetMeta("speed",speed);SetMeta("selected_port",port);SetMeta("event_kind",eventKind);SetMeta("ship_count",ships.Length);
         SetMeta("ambient_crossings",ambientCrossings);SetMeta("decision_crossings",decisionCrossings);
         SetMeta("last_crossing_decision",lastCrossingDecision);
         SetMeta("inspected_ship",chart.InspectedShip);
@@ -724,6 +724,19 @@ public partial class FreeSailingView : Control
     public override void _Input(InputEvent e)
     {
         if(e is not InputEventKey {Pressed:true,Echo:false} k)return;
+        if(workshopOpen)
+        {
+            if(k.Keycode==Key.Escape)CloseWorkshop();
+            else if(k.Keycode==Key.F11)ToggleFullscreen();
+            else if(k.Keycode==Key.Tab)CycleWorkshopFocus(k.ShiftPressed);
+            else if(k.Keycode is Key.Enter or Key.Space)
+            {
+                var active=GetViewport().GuiGetFocusOwner();
+                if(active!=null&&workshopView.IsAncestorOf(active))return;
+                workshopExit.GrabFocus();
+            }
+            GetViewport().SetInputAsHandled();return;
+        }
         if(cabinOpen)
         {
             if(k.Keycode is Key.C or Key.Escape)CloseCabin(true);
