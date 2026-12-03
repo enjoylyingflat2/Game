@@ -165,7 +165,7 @@ public partial class FreeSailingView : Control
             if(refillNeed>0&&!refillRoute.Disabled)Command(()=>Game.Refill(refillNeed));
         });
         journal=Col(rail);Line(journal,"航簿",21,Gold);
-        AddDockSaveControls();AddCourierJournalControls();AddTideJournalControls();
+        AddDockSaveControls();AddCourierJournalControls();AddTideJournalControls();AddSurveyJournal();
         log=Line(journal,"",15,Ivory);log.Name="HarborLog";
         market=Col(rail);Line(market,"交易所",21,Gold);
         goods=Act(market,"GoodSelector","",()=>OpenPicker(false));
@@ -258,7 +258,7 @@ public partial class FreeSailingView : Control
         Act(bottom,"JournalTab","航簿 [L]",()=>Page("journal"));
         picker=new CargoPickerOverlay{Name="CargoPickerOverlay"};AddChild(picker);
         port=Game.Status.Port;if(YuegangHarborView.Supports(port))landing.Present(port,false);
-        AddTideOverlay(middle);
+        AddTideOverlay(middle);AddSurveyView(middle);
         SetMeta("mode","free");ShowEvent();Refresh();
         if(landing.ArtLoaded)GD.Print("VOYAGE_YUEGANG_ART_READY");
         if(chart.ArtLoaded)GD.Print("VOYAGE_SEA_ART_READY");
@@ -393,7 +393,7 @@ public partial class FreeSailingView : Control
 
     void ResumeSailing()
     {
-        if(!Game.AtSea||Game.TideChoice!=null)return;
+        if(!Game.AtSea||Game.TideChoice!=null||surveyShowing)return;
         paused=false;seaNotice.Dismiss();Refresh();
     }
     void ToggleSailing()
@@ -467,7 +467,7 @@ public partial class FreeSailingView : Control
         enterHarbor.Visible=composed&&!inHarbor;
         if(enterHarbor.Visible)enterHarbor.Text="入"+Game.PortName(s.Port)+" [H]";
         if(tavern.Visible)RefreshTavern();
-        RefreshDockSave(dock);RefreshCourier();RefreshTide();
+        RefreshDockSave(dock);RefreshCourier();RefreshTide();RefreshSurvey();
         if(pantry.Visible)
         {
             pantryTitle.Text=Game.PortName(s.Port)+"補給碼頭";
@@ -488,7 +488,7 @@ public partial class FreeSailingView : Control
         chart.Selected=port;UpdateShips();
         clock.Text=s.Date.Replace(" 年 ",".").Replace(" 月 ",".").Replace(" 日","")+$"  ·  {s.Season}";
         account.Text=$"銀 {Money(s.Cash)}     貨 {s.Cargo}/{s.Capacity}     糧 {s.Supplies} 日";
-        pause.Disabled=dock||Game.TideChoice!=null;pause.Text=paused?"續航":"暫停";speedButton.Text=$"×{speed} [F]";
+        pause.Disabled=dock||Game.TideChoice!=null||surveyShowing;pause.Text=paused?"續航":"暫停";speedButton.Text=$"×{speed} [F]";
         routeStatus.Text=dock?"泊於 "+Game.PortName(s.Port):"航向 "+Game.PortName(s.Destination)+$"　餘 {s.Remaining} 日";
         var place=Game.Ports.First(p=>p.Id==port);bool same=dock&&s.Port==port;
         int eta=same?0:Game.DaysTo(port);
@@ -692,6 +692,11 @@ public partial class FreeSailingView : Control
             else if(k.Keycode==Key.Key2)ResolveTide("shelter");
             GetViewport().SetInputAsHandled();return;
         }
+        if(surveyShowing)
+        {
+            if(k.Keycode is Key.Escape or Key.Space)CloseSurvey();
+            GetViewport().SetInputAsHandled();return;
+        }
         if(picker.Visible)
         {
             if(k.Keycode==Key.Escape){picker.Close();GetViewport().SetInputAsHandled();}
@@ -699,6 +704,7 @@ public partial class FreeSailingView : Control
         }
         if(GetViewport().GuiGetFocusOwner() is LineEdit)return;
         switch(k.Keycode){case Key.Space:if(!Game.AtSea)return;ToggleSailing();break;
+        case Key.V:if(Game.VisibleSurvey==null)return;TakeSurvey();break;
         case Key.F:speed=speed==1?3:speed==3?8:1;Refresh();break;
         case Key.Escape:if(!landing.Visible)return;ReturnChart();break;
         case Key.H:if(!YuegangHarborView.Supports(Game.Status.Port)||landing.Visible)return;EnterHarbor();break;

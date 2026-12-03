@@ -58,6 +58,7 @@ public sealed partial class FreeVoyage
             :BaseDockDigest();
         if(tideBook.Prepared)digest=DockHash(digest+":tide:"+JsonSerializer.Serialize(tideBook,DockJson));
         if(askedCourierDay is int opened)digest=DockHash(digest+":courier-asked:"+opened.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if(surveyed.Count>0)digest=DockHash(digest+":survey:"+JsonSerializer.Serialize(surveyed,DockJson));
         return digest;
     }
 
@@ -125,6 +126,7 @@ public sealed partial class FreeVoyage
                     bool planned=step.Target=="prepare"?result.PrepareTideWatch():result.FinishTideWatch(step.Target);
                     if(!planned)throw BadDock("霧潮操船時機不符");
                     break;
+                case "survey-watch":if(!result.SurveyWhileAfloat(step.Target))throw BadDock("海圖觀測時機不符");break;
                 case "hall":result.UpgradeHall();break;
             }
         }
@@ -145,7 +147,7 @@ public sealed partial class FreeVoyage
                 throw BadDock("缺少必要資料");
             if(p.Version!=DockSaveVersion)throw BadDock("版本不同");
             if(p.Day is <FirstFreeSailingDay or >MaxDockDays||p.Steps.Length>MaxDockSteps||
-                p.Steps.Count(s=>s?.Kind=="tick")!=p.Day-FirstFreeSailingDay||p.Steps.Any(s=>!ValidDockStep(s)))
+                p.Steps.Count(s=>s?.Kind is ("tick" or "survey-watch"))!=p.Day-FirstFreeSailingDay||p.Steps.Any(s=>!ValidDockStep(s)))
                 throw BadDock("航程資料不完整");
             if(!string.Equals(DockChecksum(p),file.Checksum,StringComparison.Ordinal))throw BadDock("檢查碼錯誤");
             return p;
@@ -162,6 +164,7 @@ public sealed partial class FreeVoyage
             "course" or "select-offer"=>step.Quantity==0,
             "courier-letter"=>step.Quantity==0&&ValidCourierAction(step.Target),
             "crew"=>step.Quantity==0&&step.Target=="lin",
+            "survey-watch"=>step.Quantity==0&&ValidSurveyId(step.Target),
             "hall"=>step.Quantity==0&&step.Target.Length==0,
             "tide-watch"=>step.Quantity==0&&step.Target is ("prepare" or "direct" or "shelter"),
             _=>false
