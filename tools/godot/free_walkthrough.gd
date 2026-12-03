@@ -29,7 +29,7 @@ func _key(key: int, control_held: bool=false, unicode: int=0) -> void:
 
 func _click(button: Control) -> bool:
 	if not button or not button.is_visible_in_tree() or (button is BaseButton and button.disabled):
-		_fail("找不到可用按鈕")
+		_fail("找不到可用按鈕：" + (str(button.name) if button else "（不存在）"))
 		return false
 	var point := button.get_global_rect().get_center()
 	if not root.get_visible_rect().has_point(point):
@@ -232,7 +232,14 @@ func _test_hall() -> bool:
 	if not await _do("HarborTab"):
 		return false
 	print("FREE_HALL_REAL_INPUT_OK")
-	return await _shot("09-自家商館在海圖")
+	if not await _shot("09-自家商館在海圖") or not await _do("ReportsTab"):
+		return false
+	var desk := free.find_child("ShipDeskScroll",true,false) as ScrollContainer
+	if not desk or desk.scroll_vertical!=0:
+		_fail("從交易底部的商館切商情，應看得到新頁開頭")
+		return false
+	print("FREE_DESK_FOCUS_STARTS_AT_TOP")
+	return true
 
 func _sample_ambient(previous: int) -> int:
 	var count := int(free.get_meta("ambient_crossings",0))
@@ -243,6 +250,12 @@ func _sample_ambient(previous: int) -> int:
 	return count
 
 func _check_chart_layout() -> bool:
+	for company in ["ink","coral","brass"]:
+		var texture := load("res://Art/People/Rivals/"+company+"-b.webp") as Texture2D
+		if not texture or texture.get_size()!=Vector2(216,216):
+			_fail("對手水彩頭像沒有完整封裝："+company)
+			return false
+	print("FREE_THREE_ORIGINAL_RIVAL_PORTRAITS")
 	if not bool(free.get_meta("chart_art_ready",false)):
 		_fail("實際海圖沒有載入水彩美術")
 		return false
@@ -314,6 +327,12 @@ func _yuegang_landing() -> bool:
 	var buy := _button("BuyOne")
 	if not buy or not buy.is_visible_in_tree() or int(free.get_meta("buy_preview_cents",0))<=0:
 		_fail("月港交易所沒有接上真實市場")
+		return false
+	if not bool(free.get_meta("harbor_market_art_ready",false)) or bool(free.get_meta("indoor_tavern",true)):
+		_fail("從月港碼頭點交易所，應進入自己水彩室內，不是酒館")
+		return false
+	if not await _shot("00a-月港交易所室內") or not await _do("MarketBackToDock") or bool(free.get_meta("harbor_market_art_ready",true)):
+		_fail("從交易所回到實際碼頭時，交易所底圖應關閉")
 		return false
 	if not await _do("YuegangSupplies"):
 		return false
@@ -514,6 +533,70 @@ func _fulfill_offer(good: String, destination: String, units: int, shot: String)
 	print("FREE_OFFER_HANDOVER ",destination," ",good," cost=",buying," paid=",payout)
 	return true
 
+func _inspect_extra_harbor(port: String, prefix: String, topic: String, topic_text: String, shot: String) -> bool:
+	await _settle()
+	if free.get_meta("port","")!=port or free.get_meta("harbor_port","")!=port or not bool(free.get_meta("harbor_landing",false)) or not bool(free.get_meta("harbor_art_ready",false)):
+		_fail("真實抵達應開啟專屬港景：" + port)
+		return false
+	var path := "res://Art/Ports/" + port + "/harbor.webp"
+	var found := false
+	for node in free.find_children("*","TextureRect",true,false):
+		var painting := node as TextureRect
+		if painting and painting.is_visible_in_tree() and painting.texture and painting.texture.resource_path==path:
+			found=true
+			break
+	if not found:
+		_fail("停泊時必須渲染該港原創畫面：" + port)
+		return false
+	var cash := int(free.get_meta("cash_cents",-1))
+	var day := int(free.get_meta("day",-1))
+	if not await _shot(shot) or not await _do(prefix+"Supplies"):
+		return false
+	var replenish := _button("YuegangBuySupplies")
+	if not replenish or not replenish.is_visible_in_tree():
+		_fail("補給地標需要通到真正的補給欄：" + port)
+		return false
+	if not await _do(prefix+"Tavern"):
+		return false
+	var paper := _button("TavernSilk")
+	if not paper or not paper.is_visible_in_tree() or paper.text!=topic_text or bool(free.get_meta("indoor_tavern",false)):
+		_fail("外港酒館的本地話題或場景不對：" + port)
+		return false
+	if not await _do("TavernSilk") or free.get_meta("tavern_good","")!=topic:
+		_fail("酒館按鈕沒有翻閱當地貨物的已知消息：" + port)
+		return false
+	if not await _do(prefix+"Market"):
+		return false
+	var buy := _button("BuyOne")
+	if not buy or not buy.is_visible_in_tree():
+		_fail("交易地標沒有打開真正的本地交易所：" + port)
+		return false
+	if int(free.get_meta("day",-1))!=day or int(free.get_meta("cash_cents",-1))!=cash or free.get_meta("destination","unexpected")!="":
+		_fail("瀏覽港內各處不得花掉航程或現銀：" + port)
+		return false
+	if not await _leave_landing():
+		return false
+	print("FREE_EXTRA_PORT_ART_OK ",port)
+	return true
+
+func _sail_extra_harbor(port: String) -> bool:
+	var day := int(free.get_meta("day",-1))
+	if not await _do("SailButton"):
+		return false
+	if free.get_meta("port","missing")!="" or free.get_meta("destination","")!=port:
+		_fail("沒有確實自碼頭啟航：" + port)
+		return false
+	var until := Time.get_ticks_msec()+30000
+	while free.get_meta("port","")=="" and Time.get_ticks_msec()<until:
+		await process_frame
+		if bool(free.get_meta("paused",false)) and free.get_meta("event_kind","")=="encounter":
+			if not await _do("PauseButton"):
+				return false
+	if free.get_meta("port","")!=port or free.get_meta("event_kind","")!="arrival" or int(free.get_meta("day",-1))<=day:
+		_fail("未沿海圖上的實際航線抵港：" + port)
+		return false
+	return true
+
 func _test_course_refill() -> bool:
 	if not await _leave_landing() or not await _do("Port_nagasaki") or not await _do("SailButton"):
 		return false
@@ -528,6 +611,8 @@ func _test_course_refill() -> bool:
 				return false
 	if free.get_meta("port","")!="nagasaki":
 		_fail("補給驗收未抵達長崎")
+		return false
+	if not await _inspect_extra_harbor("nagasaki","Nagasaki","copper","談銅料","08-長崎"):
 		return false
 	if not await _do("Port_macau"):
 		return false
@@ -544,7 +629,13 @@ func _test_course_refill() -> bool:
 		_fail("一鍵補足應精確加補給、按日扣銀，但不出港或耗時")
 		return false
 	print("FREE_SUPPLY_PLAN_OK")
-	return true
+	if not await _sail_extra_harbor("macau") or not await _leave_landing() or not await _do("Port_hoian"):
+		return false
+	if int(free.get_meta("course_refill_days",0))>0 and not await _do("SupplyForCourse"):
+		return false
+	if not await _sail_extra_harbor("hoian"):
+		return false
+	return await _inspect_extra_harbor("hoian","HoiAn","agarwood","談沉香","09-會安")
 
 func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
@@ -603,6 +694,9 @@ func _run() -> void:
 		return
 	print("FREE_BATCH_BUY 3+1 cents=",silk_buy,"+",other_buy)
 	if not await _shot("01-月港"):
+		return
+	if not bool(free.get_meta("harbor_market_art_ready",false)) or not await _do("MarketBackToDock") or bool(free.get_meta("harbor_market_art_ready",true)):
+		_fail("買完要先從真正的月港交易所回到碼頭，才能進酒館")
 		return
 	if not await _yuegang_tavern() or not await _leave_landing() or not await _do("Port_manila") or not await _do("SailButton"):
 		return

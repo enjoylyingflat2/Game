@@ -13,6 +13,11 @@ public sealed partial class FreeVoyage
     private sealed record CourierBook(bool Declined=false,int? Accepted=null,int? Due=null,int? Delivered=null,
         int? Returned=null,FreeCourierReceipt? Receipt=null);
     private CourierBook courierBook=new();
+    // Deliberate tavern choice. With no question, old routes and old dock replays stay identical.
+    private int? askedCourierDay;
+    private bool CompletedHarborRound=>visits.Select(v=>v.Port).Distinct(StringComparer.Ordinal).Count()>=CourierReturnHarbors;
+    public bool CanAskCourier=>world.Observe(Player).Port==CourierOrigin&&ports.ContainsKey(CourierDestination)&&
+        askedCourierDay==null&&!CompletedHarborRound&&!courierBook.Declined&&courierBook.Accepted==null;
 
     // Implement this hook in free-sailing persistence when the two isolated slices are combined.
     // The corresponding checkpoint must also cover courierBook to reject lost or skipped replay phase.
@@ -25,7 +30,7 @@ public sealed partial class FreeVoyage
             var self=world.Observe(Player);string here=self.Port;
             bool atSender=here==CourierOrigin,atRecipient=here==CourierDestination;
             var book=courierBook;bool offered=atSender&&ports.ContainsKey(CourierDestination)&&
-                visits.Select(v=>v.Port).Distinct(StringComparer.Ordinal).Count()>=CourierReturnHarbors;
+                (CompletedHarborRound||askedCourierDay!=null);
             if(book.Accepted==null&&!book.Declined&&!offered)return null;
             string phase=book.Returned.HasValue?"returned":book.Delivered.HasValue?"delivered":
                 book.Due is int deadline&&world.Day>deadline?"expired":book.Accepted.HasValue?"sealed":
@@ -37,7 +42,7 @@ public sealed partial class FreeVoyage
                 _=>world.TravelDays(here,CourierDestination) };
             string speaker=atSender?CourierSender:atRecipient&&book.Accepted.HasValue?CourierRecipient:"";
             string message=phase switch {
-                "invitation"=>"你都走遍這片海了。若往大員，替我把信給秤手林淺；封口不用拆。你不順路也無妨。",
+                "invitation"=>askedCourierDay!=null?"你若往大員，替我問林淺還記得那場潮嗎？她見信就懂，不必改你的航路。":"你都走遍這片海了。若往大員，替我把信給秤手林淺；封口不用拆。你不順路也無妨。",
                 "declined"=>atSender?"沒事，你先辦自己的事。如果哪天順路，我再把信交給你。":"你沒接這封信。",
                 "sealed"=>atRecipient?"我是林淺。照汐怎麼還用那個老結？把信遞給我吧。":
                     "印還在。把信交給大員的林淺，收信那天也算；不必為這封信耽誤一船貨。",
@@ -59,6 +64,14 @@ public sealed partial class FreeVoyage
     /// <summary>Explicit person-driven interaction. Querying a letter never advances time or changes route.</summary>
     public bool CourierLetterAction(string action)
     {
+        if(action=="ask-route")
+        {
+            if(!CanAskCourier)return false;
+            RecordCourierChoice(action);
+            askedCourierDay=world.Day;
+            Note("letter","沈照汐從袖中取出未交的信。若你剛好去大員，再決定收不收。");
+            return true;
+        }
         RecordCourierChoice(action);
         if(CourierLetter is not {} letter)return false;
         switch(action)

@@ -18,7 +18,7 @@ else
 fi
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
-timeout 115s "$godot" "${args[@]}" 2>&1 | tee "$log"
+timeout 170s "$godot" "${args[@]}" 2>&1 | tee "$log"
 if grep -E "(ERROR):.*(focus_entered|tree_exited)|^SCRIPT ERROR:" "$log"; then
   printf '走查出現選單訊號或腳本錯誤。\n' >&2
   exit 1
@@ -32,6 +32,9 @@ grep -Fxq 'FREE_OFFER_PICK_OK' "$log"
 grep -Fxq 'FREE_CHART_INTERACTIONS_OK' "$log"
 grep -Fxq 'FREE_AMBIENT_CONTINUES_OK' "$log"
 grep -Fxq 'FREE_SUPPLY_PLAN_OK' "$log"
+for port in nagasaki hoian; do
+  grep -Fxq "FREE_EXTRA_PORT_ART_OK $port" "$log"
+done
 grep -Fxq 'FREE_CARGO_ART_OK GoodSelector' "$log"
 grep -Fxq 'FREE_CARGO_ART_OK ReportGoodSelector' "$log"
 grep -Fxq 'FREE_WALKTHROUGH_OK' "$log"
@@ -40,7 +43,7 @@ grep -Eq '^FREE_OFFER_HANDOVER manila sugar cost=[0-9]+ paid=[0-9]+$' "$log"
 if [[ -n "${screenshot_dir:-}" ]]; then
   grep -Fxq 'FREE_CHART_VIEWPORT 1280x720 EDGES_OK' "$log"
   grep -Fxq 'FREE_CHART_VIEWPORT 1280x800 EDGES_OK' "$log"
-  for screenshot in 海圖-1280x720 海圖-1280x800 00-月港水彩入口 00b-海圖船名 01b-月港酒館 01c-八種水彩貨圖 01-月港 02-航行 02b-海上換貨 03-大員 04-船傳商情 05-生絲船單-出發 05-生絲船單-交貨 06-蔗糖船單-出發 06-蔗糖船單-交貨 07-回到月港; do test -s "$screenshot_dir/$screenshot.png"; done
+  for screenshot in 海圖-1280x720 海圖-1280x800 00-月港水彩入口 00b-海圖船名 01b-月港酒館 01c-八種水彩貨圖 01-月港 02-航行 02b-海上換貨 03-大員 04-船傳商情 05-生絲船單-出發 05-生絲船單-交貨 06-蔗糖船單-出發 06-蔗糖船單-交貨 07-回到月港 08-長崎 09-會安; do test -s "$screenshot_dir/$screenshot.png"; done
 fi
 
 # Save walkthrough gets a fresh user profile; don't touch normal saves even if called locally.

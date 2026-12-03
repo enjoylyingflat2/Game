@@ -96,6 +96,16 @@ public sealed partial class World
         if(c.Quantity<1) return Outcome.No("quantity");
         if(c.Kind is "tick" or "wait"){if(c.Quantity!=1)return Outcome.No("one-day"); Advance(); return Outcome.Yes(1);}
         if(c.Kind=="reroute") return Depart(c.Actor,s,c.Target,true);
+        if(c.Kind=="discard-wet")
+        {
+            if(s.Port!="")return Outcome.No("not-at-sea");
+            if(c.Quantity!=1||!goods.ContainsKey(c.Target))return Outcome.No("wet-cargo");
+            int held=s.Cargo.GetValueOrDefault(c.Target);
+            if(held<1)return Outcome.No("cargo");
+            if(held==1)s.Cargo.Remove(c.Target);else s.Cargo[c.Target]=held-1;
+            Log(c.Actor,"wet",s.Origin,c.Target,1,0);
+            return Outcome.Yes(1);
+        }
         if(s.Port=="") return Outcome.No("at-sea");
         var m=State.Markets[s.Port];
         if(c.Version>=0&&c.Version!=m.Version) return Outcome.No("version");

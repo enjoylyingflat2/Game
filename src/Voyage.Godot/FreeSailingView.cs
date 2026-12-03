@@ -15,6 +15,7 @@ public partial class FreeSailingView : Control
         Gold=new("#805037"), Ink=new("#233e35"), Cream=new("#fbefd6"), Pale=new("#d4e1d3");
     VBoxContainer body=null!, rail=null!, harbor=null!, market=null!, reports=null!, journal=null!;
     PanelContainer drawer=null!;
+    ScrollContainer deskScroll=null!;
     Control chartPanel=null!;
     SeaNotice seaNotice=null!;
     VoyageFeel feedback=null!;
@@ -116,7 +117,7 @@ public partial class FreeSailingView : Control
         SetMeta("inspected_ship","");
         landing=new YuegangHarborView{Name="YuegangHarbor",Market=()=>Page("market"),
             Tavern=()=>Page("tavern"),Supplies=()=>Page("supplies"),Chart=ReturnChart,
-            BackToDock=()=>{detailsOpen=false;tab="harbor";Refresh();},Visible=false};
+            BackToDock=()=>{detailsOpen=false;tab="harbor";Refresh();DeskTop();},Visible=false};
         chartPanel.AddChild(landing);landing.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         drawer=new PanelContainer{Name="DetailsDrawer",CustomMinimumSize=new Vector2(366,0)};
         const string ledgerPaper="res://Art/Ui/ledger-paper-b.webp";
@@ -136,7 +137,7 @@ public partial class FreeSailingView : Control
         seaNotice=new SeaNotice{Name="SeaNotice",Read=ReadCrossing,Resume=ResumeSailing};
         middle.AddChild(seaNotice);
         seaNotice.Position=new Vector2(14,14);
-        seaNotice.Size=new Vector2(394,80);
+        seaNotice.Size=new Vector2(414,80);
         feedback=new VoyageFeel{Name="VoyageFeel"};
         middle.AddChild(feedback);
         feedback.AnchorLeft=feedback.AnchorRight=.46f;
@@ -150,9 +151,9 @@ public partial class FreeSailingView : Control
         marketTab=Tab(nav,"market","MarketTab","交易");
         reportsTab=Tab(nav,"reports","ReportsTab","商情");
         Tab(nav,"offers","OffersTab","船單");
-        var scroll=new ScrollContainer{SizeFlagsVertical=SizeFlags.ExpandFill,FollowFocus=true,
-            HorizontalScrollMode=ScrollContainer.ScrollMode.Disabled};inside.AddChild(scroll);
-        rail=Col(scroll);rail.SizeFlagsHorizontal=SizeFlags.ExpandFill;
+        deskScroll=new ScrollContainer{Name="ShipDeskScroll",SizeFlagsVertical=SizeFlags.ExpandFill,FollowFocus=true,
+            HorizontalScrollMode=ScrollContainer.ScrollMode.Disabled};inside.AddChild(deskScroll);
+        rail=Col(deskScroll);rail.SizeFlagsHorizontal=SizeFlags.ExpandFill;
         harbor=Col(rail);course=Line(harbor,"",22,Gold);sail=Act(harbor,"SailButton","定航向",SetCourse);
         sail.AddThemeColorOverride("font_color",Cream);
         sail.AddThemeColorOverride("font_hover_color",Cream);
@@ -164,7 +165,7 @@ public partial class FreeSailingView : Control
             if(refillNeed>0&&!refillRoute.Disabled)Command(()=>Game.Refill(refillNeed));
         });
         journal=Col(rail);Line(journal,"航簿",21,Gold);
-        AddDockSaveControls();AddCourierJournalControls();
+        AddDockSaveControls();AddCourierJournalControls();AddTideJournalControls();
         log=Line(journal,"",15,Ivory);log.Name="HarborLog";
         market=Col(rail);Line(market,"交易所",21,Gold);
         goods=Act(market,"GoodSelector","",()=>OpenPicker(false));
@@ -257,12 +258,24 @@ public partial class FreeSailingView : Control
         Act(bottom,"JournalTab","航簿 [L]",()=>Page("journal"));
         picker=new CargoPickerOverlay{Name="CargoPickerOverlay"};AddChild(picker);
         port=Game.Status.Port;if(YuegangHarborView.Supports(port))landing.Present(port,false);
+        AddTideOverlay(middle);
         SetMeta("mode","free");ShowEvent();Refresh();
         if(landing.ArtLoaded)GD.Print("VOYAGE_YUEGANG_ART_READY");
         if(chart.ArtLoaded)GD.Print("VOYAGE_SEA_ART_READY");
         GD.Print("VOYAGE_FREE_READY");
     }
-    void Page(string p){picker.Close();tab=p;detailsOpen=true;Refresh();}
+    void DeskTop()
+    {
+        deskScroll.ScrollVertical=0;
+        deskScroll.SetDeferred("scroll_vertical",0);
+    }
+    void Page(string p)
+    {
+        picker.Close();
+        bool changed=tab!=p;
+        tab=p;detailsOpen=true;Refresh();
+        if(changed)DeskTop();
+    }
     void OpenOffers()
     {
         // A chosen, feasible sheet stays pinned while comparing its market price.
@@ -286,9 +299,9 @@ public partial class FreeSailingView : Control
     {
         string here=Game.Status.Port;
         if(!YuegangHarborView.Supports(here))return;
-        landing.Present(here,false);detailsOpen=false;tab="harbor";picker.Close();Refresh();
+        landing.Present(here,false);detailsOpen=false;tab="harbor";picker.Close();Refresh();DeskTop();
     }
-    void ReturnChart(){landing.Hide();detailsOpen=false;tab="harbor";picker.Close();Refresh();}
+    void ReturnChart(){landing.Hide();detailsOpen=false;tab="harbor";picker.Close();Refresh();DeskTop();}
     void FillMaximum(bool buying)
     {
         var limits=Game.TradePreview(good,(int)quantity.Value);
@@ -335,10 +348,14 @@ public partial class FreeSailingView : Control
         {
             seaNotice.Dismiss();
             if(newEvent)feedback.Arrived(Game.PortName(Game.Status.Port));
-            paused=true;picker.Close();port=Game.Status.Port;tab="harbor";
+            paused=true;picker.Close();port=Game.Status.Port;tab="harbor";DeskTop();
             berthIndex=0;berthOpen=false;
             if(YuegangHarborView.Supports(port)){landing.Present(port,true);detailsOpen=false;}
             else {landing.Hide();detailsOpen=true;}
+        }
+        else if(e.Kind=="tide-event")
+        {
+            paused=true;picker.Close();seaNotice.Dismiss();notice.Text="霧潮 · 等候決定";
         }
         else if(e.Kind=="encounter"&&Game.LastEncounter is {} contact)
         {
@@ -354,7 +371,7 @@ public partial class FreeSailingView : Control
                     quote!=null?$"{quote.PortName}・{quote.GoodName} 報價有變":"有可取捨的新商情";
                 notice.Text="新訊 · 已暫停";
                 seaNotice.Display("遇船｜"+contact.PartnerName,choice,true,canRead,
-                    picked!=null?"收貨期限 "+picked.DueDate:quote!=null?QuoteEvidence(quote):"");
+                    picked!=null?"收貨期限 "+picked.DueDate:quote!=null?QuoteEvidence(quote):"",contact.PartnerId);
             }
             else
             {
@@ -365,7 +382,7 @@ public partial class FreeSailingView : Control
                 string caption=quote!=null?$"{quote.PortName}・{quote.GoodName} {Money(quote.BidCents)}/件，不停航":
                     sheet!=null?$"{sheet.PortName}・{sheet.GoodName}船單，不停航":"無新貨訊，繼續航行";
                 seaNotice.Display("過船｜"+contact.PartnerName,caption,false,canRead,
-                    quote!=null?QuoteEvidence(quote):sheet!=null?"收貨期限 "+sheet.DueDate:"");
+                    quote!=null?QuoteEvidence(quote):sheet!=null?"收貨期限 "+sheet.DueDate:"",contact.PartnerId);
             }
         }
     }
@@ -376,7 +393,7 @@ public partial class FreeSailingView : Control
 
     void ResumeSailing()
     {
-        if(!Game.AtSea)return;
+        if(!Game.AtSea||Game.TideChoice!=null)return;
         paused=false;seaNotice.Dismiss();Refresh();
     }
     void ToggleSailing()
@@ -388,6 +405,8 @@ public partial class FreeSailingView : Control
     void ReadCrossing()
     {
         if(recentCrossing is not {} contact)return;
+        askLin=false; // J is a request for the latest encounter, not the draft estimates.
+        DeskTop();
         // First prefer the exact actionable buyer from the same meeting; never leave the old selection showing.
         if(contact.DecisionBuyerId.Length>0&&Game.SelectOffer(contact.DecisionBuyerId))
         {
@@ -437,7 +456,7 @@ public partial class FreeSailingView : Control
         if(!composed&&landing.Visible)landing.Hide();
         bool inHarbor=composed&&landing.Visible;
         bool indoors=inHarbor&&YuegangHarborView.SupportsTavern(s.Port)&&tab=="tavern";
-        landing.ToggleRoom(indoors);
+        landing.ToggleRoom(indoors,inHarbor&&tab=="market");
         if(!inHarbor&&(tab is "tavern" or "supplies"))tab="harbor";
         chart.Visible=!inHarbor;sail.Visible=!inHarbor;
         ArrangeStage(inHarbor);details.Text=detailsOpen?"收起 [D]":"船務 [D]";
@@ -448,7 +467,7 @@ public partial class FreeSailingView : Control
         enterHarbor.Visible=composed&&!inHarbor;
         if(enterHarbor.Visible)enterHarbor.Text="入"+Game.PortName(s.Port)+" [H]";
         if(tavern.Visible)RefreshTavern();
-        RefreshDockSave(dock);RefreshCourier();
+        RefreshDockSave(dock);RefreshCourier();RefreshTide();
         if(pantry.Visible)
         {
             pantryTitle.Text=Game.PortName(s.Port)+"補給碼頭";
@@ -460,6 +479,7 @@ public partial class FreeSailingView : Control
         SetMeta("harbor_landing",inHarbor);SetMeta("harbor_art_ready",landing.ArtLoaded);
         SetMeta("harbor_port",inHarbor?s.Port:"");SetMeta("indoor_tavern",indoors);
         SetMeta("harbor_tavern_art_ready",indoors&&landing.TavernRoomLoaded);
+        SetMeta("harbor_market_art_ready",inHarbor&&tab=="market"&&landing.MarketRoomLoaded);
         SetMeta("tavern_room_port",indoors?s.Port:"");
         SetMeta("keeper_art_ready",indoors&&landing.KeeperLoaded);
         SetMeta("chart_art_ready",chart.ArtLoaded);SetMeta("details_open",detailsOpen);
@@ -468,14 +488,14 @@ public partial class FreeSailingView : Control
         chart.Selected=port;UpdateShips();
         clock.Text=s.Date.Replace(" 年 ",".").Replace(" 月 ",".").Replace(" 日","")+$"  ·  {s.Season}";
         account.Text=$"銀 {Money(s.Cash)}     貨 {s.Cargo}/{s.Capacity}     糧 {s.Supplies} 日";
-        pause.Disabled=dock;pause.Text=paused?"續航":"暫停";speedButton.Text=$"×{speed} [F]";
+        pause.Disabled=dock||Game.TideChoice!=null;pause.Text=paused?"續航":"暫停";speedButton.Text=$"×{speed} [F]";
         routeStatus.Text=dock?"泊於 "+Game.PortName(s.Port):"航向 "+Game.PortName(s.Destination)+$"　餘 {s.Remaining} 日";
         var place=Game.Ports.First(p=>p.Id==port);bool same=dock&&s.Port==port;
         int eta=same?0:Game.DaysTo(port);
         string detail=same?"特產 "+place.Specialty:s.Supplies>=eta
             ?$"預計到港餘糧 {s.Supplies-eta} 日":$"尚缺船糧 {eta-s.Supplies} 日";
         course.Text=place.Name+(same?"　／　停泊":$"　／　約 {eta} 日")+System.Environment.NewLine+detail;
-        sail.Text=dock?"起錨前往 "+place.Name:"改航 "+place.Name;sail.Disabled=same||(!dock&&s.Destination==port);
+        sail.Text=dock?"起錨前往 "+place.Name:"改航 "+place.Name;sail.Disabled=Game.TideChoice!=null||same||(!dock&&s.Destination==port);
         wait.Disabled=supply.Disabled=!dock;
         int targetSupply=Math.Min(120,eta+5);
         refillNeed=dock&&!same&&eta<=120?Math.Max(0,targetSupply-s.Supplies):0;
@@ -552,15 +572,24 @@ public partial class FreeSailingView : Control
     }
     void RefreshTavern()
     {
-        bool local=Game.Status.Port=="yuegang";
-        bool tayouan=Game.Status.Port=="tayouan";
-        tavernSpecialty.Text=tayouan?"談鹿皮":"談生絲";
+        string here=Game.Status.Port;
+        bool local=here=="yuegang";
+        var skin=HarborSkin.ByPort[here];
+        string topic=skin.Topic;
+        tavernSpecialty.Text="談"+Game.Manifest().First(g=>g.Id==topic).Name;
         var clue=local?Game.YuegangClue(lookInHold):null;
-        string cargo=clue?.Good??(lookInHold?Game.Manifest().Where(g=>g.Held>0).OrderByDescending(g=>g.Held).FirstOrDefault()?.Id:null)??(tayouan?"deerskin":"silk");
+        string cargo=clue?.Good??(lookInHold?Game.Manifest().Where(g=>g.Held>0).OrderByDescending(g=>g.Held).FirstOrDefault()?.Id:null)??topic;
         var chosen=Game.Manifest().First(g=>g.Id==cargo);
         var q=local?clue?.Lead:Game.CompareReports(cargo).FirstOrDefault(r=>r.BidCents.HasValue);
-        tavernHeading.Text=local?"望潮酒館":"大員港邊酒館";
-        tavernName.Text=local?$"{clue?.Keeper}｜「先看報的日子。」":"林淺｜「皮要過秤，船報要看日子。」";
+        tavernHeading.Text=local?skin.Tavern:skin.Place+skin.Tavern;
+        tavernName.Text=here switch {
+            "yuegang"=>$"{clue?.Keeper}｜「先看報的日子。」",
+            "tayouan"=>"林淺｜「皮要過秤，船報要看日子。」",
+            "macau"=>"拱門掌櫃｜「瓷怕打碎，訊怕太舊。」",
+            "manila"=>"藍門掌櫃｜「糖好聞，先看船還等不等。」",
+            "hoian"=>"河埠掌櫃｜「沉香得乾，別拿舊紙當現價。」",
+            _=>"山灣掌櫃｜「貨秤不會說假話，紙會老。」"
+        };
         string subject=lookInHold&&chosen.Held>0?$"船上有 {chosen.Name} {chosen.Held} 件。":$"想找{chosen.Name}的買家？";
         tavernQuote.Text=q?.BidCents is int bid
             ?$"{subject}\n{q.PortName} 的舊報：每件收 {Money(bid)}。\n{q.Date} ・ {q.Source}\n約 {q.DaysToPort} 天；到港時報齡 {q.AgeAtArrival} 天。"
@@ -588,6 +617,7 @@ public partial class FreeSailingView : Control
         if(papers.Length==0){berthNote.Text="這幾日沒見到競商裝貨離港。";return;}
         berthIndex%=papers.Length;
         var note=papers[berthIndex];viewedBerth=note;
+        string observedName=RivalFace.Of(note.RivalId) is {} person?$"{person.Captain}（{note.RivalName}）":note.RivalName;
         berthNext.Text=$"下一張 {berthIndex+1}/{papers.Length}";
         berthMark.Text="海圖標記 "+note.PortName;
         string timing=note.HasSupplies?note.ArrivalLeadDays switch {
@@ -595,7 +625,7 @@ public partial class FreeSailingView : Control
             <0=>$"我船估晚 {-note.ArrivalLeadDays} 日",
             _=>"我船估同日到"
         }:"現有補給不足";
-        berthNote.Text=$"{note.RivalName}　{note.DepartureDate}\n裝 {note.GoodName} {note.Units} 件。起錨時往{note.PortName}，可能改道。"+
+        berthNote.Text=$"{observedName}　{note.DepartureDate}\n裝 {note.GoodName} {note.Units} 件。起錨時往{note.PortName}，可能改道。"+
             $"\n原估 {note.RivalPlannedArrivalDate} 靠港；{timing}。"+
             (note.SharesCargo?"\n同貨；若對方先賣，櫃檯開價可能變。":"");
         SetMeta("rival_note_port",note.Port);
@@ -655,6 +685,13 @@ public partial class FreeSailingView : Control
     public override void _Input(InputEvent e)
     {
         if(e is not InputEventKey {Pressed:true,Echo:false} k)return;
+        if(Game.TideChoice!=null)
+        {
+            // Resolving a paused event always requires an explicit choice, not pressing Space again.
+            if(k.Keycode==Key.Key1)ResolveTide("direct");
+            else if(k.Keycode==Key.Key2)ResolveTide("shelter");
+            GetViewport().SetInputAsHandled();return;
+        }
         if(picker.Visible)
         {
             if(k.Keycode==Key.Escape){picker.Close();GetViewport().SetInputAsHandled();}
@@ -708,10 +745,15 @@ public partial class FreeSailingView : Control
 
     VBoxContainer courierPanel=null!;
     Label courierWords=null!,courierDeadline=null!,courierJournal=null!;
-    Button takeLetter=null!,leaveLetter=null!,deliverLetter=null!,returnMessage=null!,markRecipient=null!;
+    Button askEarlyCourier=null!,takeLetter=null!,leaveLetter=null!,deliverLetter=null!,returnMessage=null!,markRecipient=null!;
 
     void AddCourierTavernControls()
     {
+        askEarlyCourier=Act(tavern,"CourierAskRoute","問沈照汐：往大員有口信嗎？",()=>{
+            if(!Game.CourierLetterAction("ask-route"))return;
+            ShowEvent();Refresh();
+            if(takeLetter.IsVisibleInTree())takeLetter.GrabFocus();
+        });
         courierPanel=Col(tavern);
         Line(courierPanel,"一封不必接的信",18,Gold);
         courierWords=Line(courierPanel,"",16,Ivory);
@@ -744,6 +786,7 @@ public partial class FreeSailingView : Control
 
     void RefreshCourier()
     {
+        askEarlyCourier.Visible=Game.CanAskCourier;
         var live=Game.CourierLetter;
         bool localTurn=live is not null&&live.Speaker.Length>0;
         courierPanel.Visible=localTurn;
@@ -760,7 +803,7 @@ public partial class FreeSailingView : Control
             if(live.WitnessedReceipt is {} receipt&&live.Place==live.RecipientPort)
                 courierWords.Text+=$"\n碼頭已成交：{receipt.Date}　{receipt.Rival}{(receipt.Sold?"賣出":"買進")}{receipt.GoodName} {receipt.Units} 件。";
             courierDeadline.Text=(live.Phase is "sealed" or "invitation")&&live.DueDate is {} by
-                ?$"收信至 {by}（含當日）。約 {live.EtaDays} 日可到大員。":"";
+                ?$"收信至 {by}（含當日）。"+(live.Place==live.RecipientPort?"已抵達大員。":$"約 {live.EtaDays} 日可到大員。"):"";
             takeLetter.Visible=live.CanAccept;
             leaveLetter.Visible=live.CanDecline;
             deliverLetter.Visible=live.CanDeliver;

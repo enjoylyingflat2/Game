@@ -10,18 +10,21 @@ public partial class YuegangHarborView : Control
     public Action Market=null!,Tavern=null!,Supplies=null!,Chart=null!;
     public Action BackToDock=()=>{};
     public string PortId {get;private set;}="yuegang";
-    public bool TavernRoomLoaded=>roomArt.Texture!=null;
-    public bool KeeperLoaded=>integratedKeeper||keeper.Texture!=null;
-    public static bool SupportsTavern(string id)=>id is "yuegang" or "tayouan";
-    public static bool Supports(string id)=>id is "yuegang" or "tayouan";
+    public bool TavernRoomLoaded=>inRoom&&roomArt.Texture!=null;
+    public bool MarketRoomLoaded=>inMarket&&roomArt.Texture!=null;
+    public bool KeeperLoaded=>inRoom&&(integratedKeeper||keeper.Texture!=null);
+    public static bool Supports(string id)=>HarborSkin.ByPort.TryGetValue(id,out var skin)&&
+        ResourceLoader.Exists(skin.Exterior);
+    public static bool SupportsTavern(string id)=>HarborSkin.ByPort.TryGetValue(id,out var skin)&&
+        (skin.Room!=null&&ResourceLoader.Exists(skin.Room)||skin.SpareRoom!=null&&ResourceLoader.Exists(skin.SpareRoom));
     TextureRect exterior=null!,roomArt=null!,keeper=null!;
     Label title=null!,pending=null!;
     Button exitRoom=null!;
-    bool inRoom,integratedKeeper;
+    bool inRoom,inMarket,integratedKeeper;
     string artRoomPort="";
     string loadedPort="";
     public bool ArtLoaded {get;private set;}
-    const string ArtPath="res://Art/Yuegang/harbor-b.webp";
+    HarborSkin skin=HarborSkin.ByPort["yuegang"];
     static readonly Color Ink=new("#233e35"), Paper=new("#f7e9cb"), Gold=new("#f5c77d");
     Label landingBadge=null!;
     PanelContainer badgeBand=null!;
@@ -74,44 +77,53 @@ public partial class YuegangHarborView : Control
     {
         if(loadedPort==port)return;
         PortId=loadedPort=port;
-        bool second=port=="tayouan";
-        exterior.Texture=LoadArt(second?"res://Art/Ports/tayouan/harbor.webp":ArtPath);
-        ArtLoaded=exterior.Texture!=null;sourceSize=exterior.Texture?.GetSize()??new Vector2(1280,960);
+        skin=HarborSkin.ByPort[port];
+        exterior.Texture=LoadArt(skin.Exterior);
+        ArtLoaded=exterior.Texture!=null;
+        sourceSize=exterior.Texture?.GetSize()??new Vector2(1280,960);
         exterior.StretchMode=TextureRect.StretchModeEnum.KeepAspectCovered;
-        string prefix=second?"Tayouan":"Yuegang";
-        var points=second?new Vector2[]{new(.15f,.62f),new(.535f,.55f),new(.74f,.65f)}:
-            new Vector2[]{new(.12f,.70f),new(.36f,.56f),new(.85f,.79f)};
         string[] suffixes=["Market","Tavern","Supplies"];
         for(int i=0;i<doors.Count;i++)
         {
-            var door=doors[i].Control;door.Name=prefix+suffixes[i];doors[i]=(door,points[i]);
+            var door=doors[i].Control;
+            door.Name=skin.Prefix+suffixes[i];
+            door.Text=skin.Station(i);
+            doors[i]=(door,skin.Pin(i));
         }
-        doors[1].Control.Text=second?"港邊酒館":"望潮酒館";
         ToggleRoom(false);PlaceDoors();
     }
 
-    public void ToggleRoom(bool show)
+    public void ToggleRoom(bool showTavern,bool showMarket=false)
     {
-        inRoom=show&&SupportsTavern(PortId);
-        if(inRoom&&artRoomPort!=PortId)
+        inRoom=showTavern&&SupportsTavern(PortId);
+        inMarket=!inRoom&&showMarket&&skin.MarketRoom is {} painted&&ResourceLoader.Exists(painted);
+        bool interior=inRoom||inMarket;
+        string key=PortId+(inRoom?"/tavern":"/market");
+        if(interior&&artRoomPort!=key)
         {
-            artRoomPort=PortId;
-            bool moon=PortId=="yuegang";
-            roomArt.Texture=LoadArt(moon?"res://Art/Yuegang/tavern-host.webp":"res://Art/Ports/tayouan/tavern-host.webp");
-            integratedKeeper=roomArt.Texture!=null;
+            artRoomPort=key;
             keeper.Texture=null;
-            if(!integratedKeeper&&moon)
+            roomArt.Texture=null;
+            integratedKeeper=false;
+            if(inRoom)
             {
-                roomArt.Texture=LoadArt("res://Art/Yuegang/tavern.webp");
-                keeper.Texture=LoadArt("res://Art/Yuegang/tavern-keeper.png");
+                roomArt.Texture=skin.Room is {} room?LoadArt(room):null;
+                integratedKeeper=roomArt.Texture!=null;
+                if(!integratedKeeper&&skin.SpareRoom is {} spare)
+                {
+                    roomArt.Texture=LoadArt(spare);
+                    if(skin.Keeper is {} portrait)keeper.Texture=LoadArt(portrait);
+                }
             }
+            else if(skin.MarketRoom is {} marketRoom)roomArt.Texture=LoadArt(marketRoom);
         }
-        roomArt.Visible=inRoom;keeper.Visible=inRoom&&!integratedKeeper&&keeper.Texture!=null;exterior.Visible=!inRoom;
-        exitRoom.Visible=inRoom;badgeBand.Visible=!inRoom;
-        foreach(var door in doors)door.Control.Visible=!inRoom;
-        pending.Visible=inRoom?!TavernRoomLoaded:!ArtLoaded;
-        pending.Text=inRoom?"酒館底圖尚未裝入":PortId=="tayouan"?"大員水彩底圖尚未裝入":"月港水彩底圖尚未裝入";
-        title.Text=inRoom?(PortId=="tayouan"?"大員　／　港邊酒館":"月港　／　望潮酒館"):PortId=="tayouan"?"大員　／　港邊":"月港　／　漲潮埠";
+        roomArt.Visible=interior;keeper.Visible=inRoom&&!integratedKeeper&&keeper.Texture!=null;exterior.Visible=!interior;
+        exitRoom.Visible=interior;exitRoom.Name=inMarket?"MarketBackToDock":"TavernBackToDock";
+        badgeBand.Visible=!interior;
+        foreach(var door in doors)door.Control.Visible=!interior;
+        pending.Visible=interior?roomArt.Texture==null:!ArtLoaded;
+        pending.Text=interior?(inMarket?"交易所底圖尚未裝入":"酒館底圖尚未裝入"):skin.Place+"水彩底圖尚未裝入";
+        title.Text=skin.Place+"　／　"+(inRoom?skin.Tavern:inMarket?skin.Market:skin.Caption);
     }
 
     public void Present(bool confirmedArrival)=>Present("yuegang",confirmedArrival);
@@ -121,7 +133,7 @@ public partial class YuegangHarborView : Control
         ConfigurePort(port);
         Show();
         arrival?.Kill();
-        string name=PortId=="tayouan"?"大員":"月港";
+        string name=skin.Place;
         landingBadge.Text=confirmedArrival?$"纜繩繫妥　／　{name}":$"已泊{name}";
         badgeBand.Modulate=Colors.White;
         if(!confirmedArrival)return;

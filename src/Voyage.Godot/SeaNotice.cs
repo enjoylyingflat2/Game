@@ -8,7 +8,9 @@ public partial class SeaNotice : PanelContainer
 {
     public Action Read=null!,Resume=null!;
     static readonly Color Pen=new("#29473a"), Clay=new("#815338"), Cream=new("#f7ecd2");
-    Label nameLine=null!,shortLine=null!,evidenceLine=null!;
+    Label nameLine=null!,shortLine=null!,evidenceLine=null!,saluteLine=null!;
+    TextureRect portrait=null!;
+    string currentPortrait="";
     HBoxContainer actions=null!;
     Button read=null!,resume=null!;
     Godot.Timer expire=null!;
@@ -17,11 +19,26 @@ public partial class SeaNotice : PanelContainer
     {
         MouseFilter=MouseFilterEnum.Ignore;
         AddThemeStyleboxOverride("panel",Box(Cream,new Color("#a18a63"),12,8));
-        var column=new VBoxContainer{MouseFilter=MouseFilterEnum.Ignore};
-        column.AddThemeConstantOverride("separation",4);AddChild(column);
-        nameLine=MakeLabel(column,17,Clay);
+        var split=new HBoxContainer{MouseFilter=MouseFilterEnum.Ignore};
+        split.AddThemeConstantOverride("separation",9);AddChild(split);
+        portrait=new TextureRect{Name="EncounterPortrait",CustomMinimumSize=new Vector2(62,62),
+            StretchMode=TextureRect.StretchModeEnum.KeepAspectCovered,ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,
+            SizeFlagsVertical=SizeFlags.ShrinkCenter,MouseFilter=MouseFilterEnum.Ignore};
+        split.AddChild(portrait);
+        var column=new VBoxContainer{MouseFilter=MouseFilterEnum.Ignore,SizeFlagsHorizontal=SizeFlags.ExpandFill};
+        column.AddThemeConstantOverride("separation",4);split.AddChild(column);
+        nameLine=MakeLabel(column,16,Clay);
         shortLine=MakeLabel(column,15,Pen);
         evidenceLine=MakeLabel(column,13,Clay);
+        saluteLine=MakeLabel(column,13,Clay);
+        // The glance panel has no automatic height from wrapped labels before layout.
+        // Explicit single-line rows restore the actual headline, evidence and greeting.
+        shortLine.Name="EncounterHeadline";
+        evidenceLine.Name="EncounterEvidence";
+        saluteLine.Name="EncounterSalute";
+        shortLine.CustomMinimumSize=new Vector2(0,22);
+        evidenceLine.CustomMinimumSize=new Vector2(0,19);
+        saluteLine.CustomMinimumSize=new Vector2(0,19);
         actions=new HBoxContainer{MouseFilter=MouseFilterEnum.Ignore};column.AddChild(actions);
         actions.AddThemeConstantOverride("separation",6);
         read=MakeButton(actions,"EncounterRead","讀新訊 [J]",Read);
@@ -31,9 +48,15 @@ public partial class SeaNotice : PanelContainer
         Hide();
     }
 
-    public void Display(string name,string text,bool choice,bool canRead,string evidence="")
+    public void Display(string name,string text,bool choice,bool canRead,string evidence="",string actor="")
     {
-        nameLine.Text=name;
+        var face=RivalFace.Of(actor);
+        if(currentPortrait!=actor){currentPortrait=actor;portrait.Texture=face?.LoadArt();}
+        portrait.Visible=portrait.Texture!=null;
+        nameLine.Text=face!=null?$"{face.Captain}・{name}":name;
+        saluteLine.Visible=choice&&face!=null;
+        saluteLine.Text=face!=null?$"「{face.Salute}」":"";
+        SetMeta("encounter_portrait_id",portrait.Visible?actor:"");
         shortLine.Text=text;evidenceLine.Text=evidence;evidenceLine.Visible=evidence.Length>0;
         actions.Visible=canRead||choice;
         read.Visible=canRead;
