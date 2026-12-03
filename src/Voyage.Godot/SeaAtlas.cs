@@ -11,7 +11,16 @@ public partial class SeaAtlas : Control
 {
     public FreeVoyage Game=null!;
     public Action<string> SelectPort=null!;
-    public FreeShip[] Ships=[];
+    public Action<string>? ShipInspected;
+    FreeShip[] ships=[];
+    readonly Dictionary<string,Button> shipButtons=new();
+    string inspected="",mouseShip="",keyShip="";
+    public string InspectedShip=>inspected;
+    public FreeShip[] Ships
+    {
+        get=>ships;
+        set{ships=value;if(IsNodeReady())SyncShipButtons();}
+    }
     public FreePoint[] Course=[];
     public string Selected="";
     string hovered="";
@@ -36,9 +45,12 @@ public partial class SeaAtlas : Control
         string path="res://Art/SeaChart/"+name;
         return ResourceLoader.Exists(path)?ResourceLoader.Load<Texture2D>(path):null;
     }
-    void Icon(Texture2D? art,Vector2 p,float size)
+    void Icon(Texture2D? art,Vector2 p,float size,bool flip=false)
     {
-        if(art!=null)DrawTextureRect(art,new Rect2(p-new Vector2(size,size)*.5f,new Vector2(size,size)),false);
+        if(art==null)return;
+        if(flip)DrawSetTransform(p,0,new Vector2(-1,1));
+        DrawTextureRect(art,new Rect2((flip?Vector2.Zero:p)-new Vector2(size,size)*.5f,new Vector2(size,size)),false);
+        if(flip)DrawSetTransform(Vector2.Zero);
     }
     Vector2 P(double lat,double lon)=>new((float)((lon-104.3)/29.1)*Size.X,(float)((35.6-lat)/24.1)*(Size.Y-100)+27);
     public override void _Ready()
@@ -58,6 +70,48 @@ public partial class SeaAtlas : Control
         }
         Resized+=PositionPorts;PositionPorts();
     }
+    Vector2 Centre(FreeShip ship)
+    {
+        var pos=P(ship.Lat,ship.Lon);
+        if(ship.Port.Length>0){int k=Array.IndexOf(ships,ship);pos+=new Vector2(5+(k%4)*6,9+(k/4)*7);}
+        return pos;
+    }
+    void SyncShipButtons()
+    {
+        bool added=false;
+        foreach(var ship in ships.OrderBy(s=>s.Player))
+        {
+            string id=ship.Id;
+            if(!shipButtons.TryGetValue(id,out var button))
+            {
+                button=new Button{Name="Ship_"+id,MouseDefaultCursorShape=CursorShape.PointingHand};
+                var empty=new StyleBoxEmpty();
+                foreach(var style in new[]{"normal","hover","pressed","focus","disabled"})button.AddThemeStyleboxOverride(style,empty);
+                button.Pressed+=()=>{inspected=inspected==id?"":id;ShipInspected?.Invoke(inspected);QueueRedraw();};
+                button.MouseEntered+=()=>{mouseShip=id;QueueRedraw();};
+                button.MouseExited+=()=>{if(mouseShip==id)mouseShip="";QueueRedraw();};
+                button.FocusEntered+=()=>{keyShip=id;QueueRedraw();};
+                button.FocusExited+=()=>{if(keyShip==id)keyShip="";QueueRedraw();};
+                AddChild(button);shipButtons.Add(id,button);added=true;
+            }
+            float hit=ship.Player?34:27;
+            button.Size=new Vector2(hit,hit);
+            button.Position=Centre(ship)-button.Size*.5f;
+            button.Show();
+        }
+        foreach(var pair in shipButtons)
+            if(!ships.Any(ship=>ship.Id==pair.Key))pair.Value.Hide();
+        if(added)foreach(var pin in pins.Values)MoveChild(pin,GetChildCount()-1);
+    }
+    string Describe(FreeShip ship)
+    {
+        var kind=ship.Player?"本船":ship.Id.StartsWith("coast",StringComparison.Ordinal)?"沿岸船":"競商";
+        string[] winds=["北","東北","東","東南","南","西南","西","西北"];
+        var state=ship.Port.Length>0?"泊於 "+Game.PortName(ship.Port):
+            "向"+winds[((int)Math.Round(ship.HeadingDegrees/45)+8)%8]+"航行";
+        if(ship.Player&&ship.Destination.Length>0)state+=" · 前往 "+Game.PortName(ship.Destination);
+        return $"{ship.Name} · {kind} · {state}";
+    }
     void PositionPorts()
     {
         foreach(var p in Game.Ports)
@@ -65,6 +119,7 @@ public partial class SeaAtlas : Control
             var b=pins[p.Id];Vector2 loc=P(p.Lat,p.Lon);
             b.Position=loc+(p.Id is "yuegang" or "macau"?new Vector2(-b.GetCombinedMinimumSize().X-7,-19):new Vector2(8,0));
         }
+        SyncShipButtons();
         QueueRedraw();
     }
     void Type(Vector2 pos,string text,int size,Color c)=>DrawString(GetThemeDefaultFont(),pos,text,HorizontalAlignment.Left,-1,size,c);
@@ -104,13 +159,13 @@ public partial class SeaAtlas : Control
         foreach(var p in Game.Ports){var v=P(p.Lat,p.Lon);if(portArt!=null)Icon(portArt,v+new Vector2(0,-9),26);else DrawCircle(v,3,Paper);if(p.Id==Selected)DrawArc(v,8,0,Mathf.Tau,24,Gold,2,true);}
         foreach(var ship in Ships.OrderBy(x=>x.Player))
         {
-            var pos=P(ship.Lat,ship.Lon);
-            if(ship.Port.Length>0){int k=Array.IndexOf(Ships,ship);pos+=new Vector2(5+(k%4)*6,9+(k/4)*7);}
+            var pos=Centre(ship);
             double h=ship.HeadingDegrees;var f=new Vector2((float)Math.Sin(h*Math.PI/180),-(float)Math.Cos(h*Math.PI/180));var side=new Vector2(-f.Y,f.X);
             var color=ship.Player?Gold:ship.Id.StartsWith("coast",StringComparison.Ordinal)?Jade:Coral;
             var art=ship.Player?playerArt:ship.Id.StartsWith("coast",StringComparison.Ordinal)?coastalArt:rivalArt;
+            if(ship.Id==inspected||ship.Id==mouseShip||ship.Id==keyShip)DrawArc(pos,ship.Player?20:17,0,Mathf.Tau,32,color,1.2f,true);
             if(ship.Player)DrawArc(pos,20,0,Mathf.Tau,32,Gold,1.25f,true);
-            if(art!=null)Icon(art,pos,ship.Player?48:38);
+            if(art!=null)Icon(art,pos,ship.Player?48:38,ship.Port==""&&f.X<-.12f);
             else DrawCircle(pos,ship.Player?5:3,color);
             if(ship.Port=="")DrawLine(pos+f*13,pos+f*19,color,1.6f,true);
             if(ship.Port==""){DrawLine(pos-f*6+side*2,pos-f*14+side*5,new Color(color,.6f),1.2f,true);DrawLine(pos-f*6-side*2,pos-f*14-side*5,new Color(color,.6f),1.2f,true);}
@@ -120,6 +175,8 @@ public partial class SeaAtlas : Control
         Icon(rivalArt,new(89,baseY+18),25);Type(new(104,baseY+23),"競商",14,Coral);
         Icon(coastalArt,new(160,baseY+18),25);Type(new(175,baseY+23),"沿岸船",14,Jade);
         var hover=Game.Ports.FirstOrDefault(p=>p.Id==hovered);
-        Type(new(12,baseY+46),hover!=null?$"{hover.Name}    在地貨：{hover.Specialty}":"點港名定航　／　黃線：本船航向",14,Paper);
+        string look=mouseShip!=""?mouseShip:inspected!=""?inspected:keyShip;
+        var observed=ships.FirstOrDefault(ship=>ship.Id==look);
+        Type(new(12,baseY+46),hover!=null?$"{hover.Name}    在地貨：{hover.Specialty}":observed!=null?Describe(observed):"點船察看　／　點港定航　／　黃線：本船航向",14,Paper);
     }
 }
