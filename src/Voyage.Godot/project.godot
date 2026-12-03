@@ -1,0 +1,19 @@
+config_version=5
+
+[application]
+config/name="信局首航"
+run/main_scene="res://FirstVoyageView.tscn"
+config/features=PackedStringArray("4.7", "C#", "GL Compatibility")
+
+[display]
+window/size/viewport_width=960
+window/size/viewport_height=600
+window/stretch/mode="canvas_items"
+
+[dotnet]
+project/assembly_name="Voyage.Godot"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.047, 0.11, 0.137, 1)
