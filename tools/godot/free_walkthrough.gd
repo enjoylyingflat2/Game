@@ -823,6 +823,24 @@ func _test_deck_lens() -> bool:
 		return false
 	if not await _shot("11-前甲板水彩"):
 		return false
+	var destination := str(free.get_meta("destination",""))
+	var food := int(free.get_meta("supplies",0))
+	var cash := int(free.get_meta("cash_cents",0))
+	_key(KEY_G)
+	await _settle()
+	if not bool(free.get_meta("helm_open",false)) or not await _do("HelmPort0"):
+		_fail("甲板應能打開舵圖並靠真實糧日選替代線")
+		return false
+	var proposed := str(free.get_meta("helm_preview",""))
+	if proposed.is_empty() or proposed==destination or free.get_meta("destination","")!=destination or _location()!=located or int(free.get_meta("day",0))!=date or int(free.get_meta("supplies",0))!=food:
+		_fail("甲板上試算不得偷偷改航、移船、扣糧")
+		return false
+	if not await _shot("12-甲板舵圖") or not await _do("HelmCommit"):
+		return false
+	if free.get_meta("destination","")!=proposed or free.get_meta("event_kind","")!="turn" or int(free.get_meta("cash_cents",0))!=cash or not bool(free.get_meta("deck_active",false)):
+		_fail("明確確認之後應還在甲板上，而且真的改變航向")
+		return false
+	print("FREE_DECK_HELM_REAL_COURSE_OK")
 	_key(KEY_K)
 	await _settle()
 	if bool(free.get_meta("deck_active",true)) or not _button("Port_tayouan").is_visible_in_tree():

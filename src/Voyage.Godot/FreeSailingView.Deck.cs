@@ -11,6 +11,8 @@ public partial class FreeSailingView
     private Control deckStage=null!;
     private TextureRect deckPicture=null!;
     private Texture2D? deckFairArt,deckFogArt;
+    private ShaderMaterial? deckWater;
+    private double deckClock;
     private Label deckCompass=null!;
     private bool deckOpen;
     private string deckSeason="";
@@ -34,6 +36,12 @@ public partial class FreeSailingView
             ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,StretchMode=TextureRect.StretchModeEnum.KeepAspectCovered,
             Name="DeckPainting",MouseFilter=MouseFilterEnum.Ignore,Texture=deckFairArt
         };
+        const string shoreShader="res://Art/Ui/deck-water-motion.gdshader";
+        if(ResourceLoader.Exists(shoreShader)&&GD.Load<Shader>(shoreShader) is {} shader)
+        {
+            deckWater=new ShaderMaterial {Shader=shader};
+            deckPicture.Material=deckWater;
+        }
         deckStage.AddChild(deckPicture);
         deckPicture.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         var chip=new PanelContainer{MouseFilter=MouseFilterEnum.Ignore};
@@ -42,6 +50,7 @@ public partial class FreeSailingView
         chip.AnchorTop=chip.AnchorBottom=1;
         chip.OffsetLeft=13;chip.OffsetRight=399;chip.OffsetTop=-54;chip.OffsetBottom=-12;
         deckCompass=Line(chip,"",16,Cream,false);
+        AddHelm(deckStage);
         deckStage.Hide();
         SetMeta("deck_art_ready",deckPicture.Texture!=null);
     }
@@ -49,6 +58,7 @@ public partial class FreeSailingView
     void ToggleDeck()
     {
         if(!Game.AtSea||surveyShowing||deckFairArt==null)return;
+        CloseHelm(true);
         deckOpen=!deckOpen;
         picker.Close();
         Refresh();
@@ -75,6 +85,7 @@ public partial class FreeSailingView
     void DrawDeckMotion()
     {
         if(!deckStage.Visible)return;
+        deckWater?.SetShaderParameter("sway_clock",(float)(deckClock%2048));
         var self=ships.FirstOrDefault(x=>x.Player);
         if(self==null)return;
         double step=2*Math.PI*phase;
