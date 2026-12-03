@@ -78,7 +78,7 @@ public partial class FreeSailingView : Control
     };
     Button Tab(HBoxContainer nav,string key,string id,string text)
     {
-        var b=Act(nav,id,text,()=>Page(key));
+        var b=Act(nav,id,text,()=>{if(key=="offers")OpenOffers();else Page(key);});
         b.SizeFlagsHorizontal=SizeFlags.ExpandFill;b.ToggleMode=true;tabButtons.Add(key,b);
         return b;
     }
@@ -227,6 +227,7 @@ public partial class FreeSailingView : Control
         GD.Print("VOYAGE_FREE_READY");
     }
     void Page(string p){picker.Close();tab=p;detailsOpen=true;Refresh();}
+    void OpenOffers(){Game.SelectFirstOffer();Page("offers");}
     void ToggleDetails(){picker.Close();detailsOpen=!detailsOpen;Refresh();}
     void OpenPicker(bool intelligence)
     {
@@ -613,7 +614,7 @@ public partial class FreeSailingView : Control
         case Key.D:ToggleDetails();break;case Key.L:Page("journal");break;
         case Key.J:if(recentCrossing is null)return;ReadCrossing();break;
         case Key.B:if(tab!="market"||!detailsOpen)return;Trade(true);break;
-        case Key.S:if(tab!="market"||!detailsOpen)return;Trade(false);break;case Key.R:Page("reports");break;case Key.O:Page("offers");break;default:return;}
+        case Key.S:if(tab!="market"||!detailsOpen)return;Trade(false);break;case Key.R:Page("reports");break;case Key.O:OpenOffers();break;default:return;}
         GetViewport().SetInputAsHandled();
     }
 

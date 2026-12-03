@@ -88,6 +88,20 @@ public sealed class FreeEncounterTests
     }
 
     [Fact]
+    public void CopiedSheetsPrioritizeOnTimeTripsWithoutHidingLateOrExpiredHistory()
+    {
+        FreeBuyerOffer Sheet(string buyer,int left,int eta,bool deliver=false)=>new(
+            "silk","生絲",1,300,buyer,"1628/02/01","1628/02/08",left,"tayouan","大員",
+            eta,deliver?1:0,left<0?"expired":deliver?"ready":"voyage",deliver,null,buyer,"");
+        var papers=new[]{Sheet("a-impossible",3,4),Sheet("b-archived",-1,9),Sheet("c-reachable",7,3),
+            Sheet("d-on-deadline",4,4),Sheet("e-unloaded",7,0,true),Sheet("f-older-copy",-8,0),
+            Sheet("g-at-deadline-in-port",0,0),Sheet("h-reachable-tie",7,3)};
+        Assert.Equal(new[]{"e-unloaded","d-on-deadline","g-at-deadline-in-port","c-reachable",
+            "h-reachable-tie","a-impossible","b-archived","f-older-copy"},
+            FreeVoyage.SortOwnPapers(papers).Select(c=>c.BuyerId));
+    }
+
+    [Fact]
     public void ActiveSkippersSlipsPrecedeReadableButExpiredCopies()
     {
         var v=Launch();
@@ -100,7 +114,8 @@ public sealed class FreeEncounterTests
         Assert.True(v.SelectOffer(papers[1].BuyerId));
         Assert.False(v.Offer!.CanDeliver);
         Assert.Equal("offer-closed",v.DeliverOffer().Reason);
-        Assert.True(v.SelectOffer(papers[0].BuyerId));
+        Assert.True(v.SelectFirstOffer());
+        Assert.Equal(papers[0].BuyerId,v.Offer!.BuyerId);
         Assert.True(v.Offer!.DaysLeft>=0);
     }
 }

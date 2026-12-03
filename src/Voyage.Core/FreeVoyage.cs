@@ -262,8 +262,17 @@ public sealed partial class FreeVoyage
 
     // A captain keeps the last physical copy from each buyer. A fresh remote contract does NOT
     // replace it. Days left, route length and our own manifest can be derived even while at sea.
-    public FreeBuyerOffer[] Offers()=>papers.Values.OrderBy(o=>o.DueDay<world.Day)
-        .ThenBy(o=>o.Buyer,StringComparer.Ordinal).Select(Describe).ToArray();
+    public FreeBuyerOffer[] Offers()=>SortOwnPapers(papers.Values.Select(Describe));
+
+    // This is a reading order, not a prediction about future movements, cargo prices or supplies.
+    // An ETA equal to days left is still valid; the buyer accepts through the stated due day.
+    internal static FreeBuyerOffer[] SortOwnPapers(IEnumerable<FreeBuyerOffer> copies)=>copies
+        .OrderBy(o=>o.DaysLeft<0?3:o.CanDeliver?0:o.EtaDays<=o.DaysLeft?1:2)
+        .ThenBy(o=>o.DaysLeft<0?-o.DaysLeft:o.DaysLeft-o.EtaDays)
+        .ThenBy(o=>o.BuyerId,StringComparer.Ordinal)
+        .ToArray();
+
+    public bool SelectFirstOffer()=>Offers().FirstOrDefault() is {} first&&SelectOffer(first.BuyerId);
 
     public bool SelectOffer(string buyerId)
     {
