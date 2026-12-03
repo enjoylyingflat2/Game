@@ -328,6 +328,12 @@ func _yuegang_landing() -> bool:
 	if not buy or not buy.is_visible_in_tree() or int(free.get_meta("buy_preview_cents",0))<=0:
 		_fail("月港交易所沒有接上真實市場")
 		return false
+	if not bool(free.get_meta("harbor_market_art_ready",false)) or bool(free.get_meta("indoor_tavern",true)):
+		_fail("從月港碼頭點交易所，應進入自己水彩室內，不是酒館")
+		return false
+	if not await _shot("00a-月港交易所室內") or not await _do("MarketBackToDock") or bool(free.get_meta("harbor_market_art_ready",true)):
+		_fail("從交易所回到實際碼頭時，交易所底圖應關閉")
+		return false
 	if not await _do("YuegangSupplies"):
 		return false
 	var cash := int(free.get_meta("cash_cents",0))

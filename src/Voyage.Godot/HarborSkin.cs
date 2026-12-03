@@ -6,7 +6,7 @@ namespace Voyage.Presentation;
 /// <summary>Original-image anchoring coordinates. Reading a skin doesn't expose game data.</summary>
 internal sealed record HarborSkin(string Prefix,string Place,string Caption,string Exterior,string Market,
     string Tavern,string Supplies,string Topic,Vector2 MarketPin,Vector2 TavernPin,Vector2 SupplyPin,
-    string? Room=null,string? SpareRoom=null,string? Keeper=null)
+    string? Room=null,string? SpareRoom=null,string? Keeper=null,string? MarketRoom=null)
 {
     internal Vector2 Pin(int index)=>index switch {0=>MarketPin,1=>TavernPin,_=>SupplyPin};
     internal string Station(int index)=>index switch {0=>Market,1=>Tavern,_=>Supplies};
@@ -15,7 +15,7 @@ internal sealed record HarborSkin(string Prefix,string Place,string Caption,stri
     {
         ["yuegang"]=new("Yuegang","月港","漲潮埠","res://Art/Yuegang/harbor-b.webp","交易所","望潮酒館","補給碼頭","silk",
             new(.12f,.70f),new(.36f,.56f),new(.85f,.79f),
-            "res://Art/Yuegang/tavern-host.webp","res://Art/Yuegang/tavern.webp","res://Art/Yuegang/tavern-keeper.png"),
+            "res://Art/Yuegang/tavern-host.webp","res://Art/Yuegang/tavern.webp","res://Art/Yuegang/tavern-keeper.png","res://Art/Yuegang/market-interior-b.webp"),
         ["tayouan"]=new("Tayouan","大員","港邊","res://Art/Ports/tayouan/harbor.webp","交易所","港邊酒館","補給碼頭","deerskin",
             new(.15f,.62f),new(.535f,.55f),new(.74f,.65f),"res://Art/Ports/tayouan/tavern-host.webp"),
         ["macau"]=new("Macau","澳門","石階灣","res://Art/Ports/macau/harbor.webp","青花布埠","拱門酒館","石埠補給","porcelain",new(.20f,.66f),new(.49f,.62f),new(.70f,.73f)),

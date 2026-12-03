@@ -456,7 +456,7 @@ public partial class FreeSailingView : Control
         if(!composed&&landing.Visible)landing.Hide();
         bool inHarbor=composed&&landing.Visible;
         bool indoors=inHarbor&&YuegangHarborView.SupportsTavern(s.Port)&&tab=="tavern";
-        landing.ToggleRoom(indoors);
+        landing.ToggleRoom(indoors,inHarbor&&tab=="market");
         if(!inHarbor&&(tab is "tavern" or "supplies"))tab="harbor";
         chart.Visible=!inHarbor;sail.Visible=!inHarbor;
         ArrangeStage(inHarbor);details.Text=detailsOpen?"收起 [D]":"船務 [D]";
@@ -479,6 +479,7 @@ public partial class FreeSailingView : Control
         SetMeta("harbor_landing",inHarbor);SetMeta("harbor_art_ready",landing.ArtLoaded);
         SetMeta("harbor_port",inHarbor?s.Port:"");SetMeta("indoor_tavern",indoors);
         SetMeta("harbor_tavern_art_ready",indoors&&landing.TavernRoomLoaded);
+        SetMeta("harbor_market_art_ready",inHarbor&&tab=="market"&&landing.MarketRoomLoaded);
         SetMeta("tavern_room_port",indoors?s.Port:"");
         SetMeta("keeper_art_ready",indoors&&landing.KeeperLoaded);
         SetMeta("chart_art_ready",chart.ArtLoaded);SetMeta("details_open",detailsOpen);

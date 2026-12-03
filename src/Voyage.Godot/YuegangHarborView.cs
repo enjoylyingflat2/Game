@@ -10,8 +10,9 @@ public partial class YuegangHarborView : Control
     public Action Market=null!,Tavern=null!,Supplies=null!,Chart=null!;
     public Action BackToDock=()=>{};
     public string PortId {get;private set;}="yuegang";
-    public bool TavernRoomLoaded=>roomArt.Texture!=null;
-    public bool KeeperLoaded=>integratedKeeper||keeper.Texture!=null;
+    public bool TavernRoomLoaded=>inRoom&&roomArt.Texture!=null;
+    public bool MarketRoomLoaded=>inMarket&&roomArt.Texture!=null;
+    public bool KeeperLoaded=>inRoom&&(integratedKeeper||keeper.Texture!=null);
     public static bool Supports(string id)=>HarborSkin.ByPort.TryGetValue(id,out var skin)&&
         ResourceLoader.Exists(skin.Exterior);
     public static bool SupportsTavern(string id)=>HarborSkin.ByPort.TryGetValue(id,out var skin)&&
@@ -19,7 +20,7 @@ public partial class YuegangHarborView : Control
     TextureRect exterior=null!,roomArt=null!,keeper=null!;
     Label title=null!,pending=null!;
     Button exitRoom=null!;
-    bool inRoom,integratedKeeper;
+    bool inRoom,inMarket,integratedKeeper;
     string artRoomPort="";
     string loadedPort="";
     public bool ArtLoaded {get;private set;}
@@ -92,27 +93,37 @@ public partial class YuegangHarborView : Control
         ToggleRoom(false);PlaceDoors();
     }
 
-    public void ToggleRoom(bool show)
+    public void ToggleRoom(bool showTavern,bool showMarket=false)
     {
-        inRoom=show&&SupportsTavern(PortId);
-        if(inRoom&&artRoomPort!=PortId)
+        inRoom=showTavern&&SupportsTavern(PortId);
+        inMarket=!inRoom&&showMarket&&skin.MarketRoom is {} painted&&ResourceLoader.Exists(painted);
+        bool interior=inRoom||inMarket;
+        string key=PortId+(inRoom?"/tavern":"/market");
+        if(interior&&artRoomPort!=key)
         {
-            artRoomPort=PortId;
-            roomArt.Texture=skin.Room is {} room?LoadArt(room):null;
-            integratedKeeper=roomArt.Texture!=null;
+            artRoomPort=key;
             keeper.Texture=null;
-            if(!integratedKeeper&&skin.SpareRoom is {} spare)
+            roomArt.Texture=null;
+            integratedKeeper=false;
+            if(inRoom)
             {
-                roomArt.Texture=LoadArt(spare);
-                if(skin.Keeper is {} portrait)keeper.Texture=LoadArt(portrait);
+                roomArt.Texture=skin.Room is {} room?LoadArt(room):null;
+                integratedKeeper=roomArt.Texture!=null;
+                if(!integratedKeeper&&skin.SpareRoom is {} spare)
+                {
+                    roomArt.Texture=LoadArt(spare);
+                    if(skin.Keeper is {} portrait)keeper.Texture=LoadArt(portrait);
+                }
             }
+            else if(skin.MarketRoom is {} marketRoom)roomArt.Texture=LoadArt(marketRoom);
         }
-        roomArt.Visible=inRoom;keeper.Visible=inRoom&&!integratedKeeper&&keeper.Texture!=null;exterior.Visible=!inRoom;
-        exitRoom.Visible=inRoom;badgeBand.Visible=!inRoom;
-        foreach(var door in doors)door.Control.Visible=!inRoom;
-        pending.Visible=inRoom?!TavernRoomLoaded:!ArtLoaded;
-        pending.Text=inRoom?"酒館底圖尚未裝入":skin.Place+"水彩底圖尚未裝入";
-        title.Text=skin.Place+"　／　"+(inRoom?skin.Tavern:skin.Caption);
+        roomArt.Visible=interior;keeper.Visible=inRoom&&!integratedKeeper&&keeper.Texture!=null;exterior.Visible=!interior;
+        exitRoom.Visible=interior;exitRoom.Name=inMarket?"MarketBackToDock":"TavernBackToDock";
+        badgeBand.Visible=!interior;
+        foreach(var door in doors)door.Control.Visible=!interior;
+        pending.Visible=interior?roomArt.Texture==null:!ArtLoaded;
+        pending.Text=interior?(inMarket?"交易所底圖尚未裝入":"酒館底圖尚未裝入"):skin.Place+"水彩底圖尚未裝入";
+        title.Text=skin.Place+"　／　"+(inRoom?skin.Tavern:inMarket?skin.Market:skin.Caption);
     }
 
     public void Present(bool confirmedArrival)=>Present("yuegang",confirmedArrival);
