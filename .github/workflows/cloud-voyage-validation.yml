@@ -66,6 +66,8 @@ jobs:
             sudo apt-get install -y -qq fonts-noto-cjk
           fi
           xvfb-run -a bash tools/godot/walkthrough.sh artifacts/首航.png
+      - name: 自由航行真實輸入與截圖
+        run: xvfb-run -a bash tools/godot/free_walkthrough.sh artifacts/free-voyage
       - name: 保留驗收輸出
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -77,7 +79,6 @@ jobs:
 
   windows-demo:
     name: Windows x64 可下載試玩包
-    if: startsWith(github.event.head_commit.message, '交付首航 Demo')
     needs: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -112,7 +113,6 @@ jobs:
 
   windows-start:
     name: 用 Windows 啟動打包後的遊戲
-    if: startsWith(github.event.head_commit.message, '交付首航 Demo')
     needs: windows-demo
     runs-on: windows-2025
     timeout-minutes: 6
@@ -141,3 +141,46 @@ jobs:
             throw 'The exported app did not start its C# title scene cleanly.'
           }
           Write-Host 'WINDOWS_DEMO_START_OK'
+
+  linux-playtest:
+    name: Linux x64 獨立試玩包與啟動檢查
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: 安裝工具與匯出模板
+        run: |
+          WITH_TEMPLATES=1 bash tools/cloud/setup.sh
+          printf '%s\n' "$HOME/.dotnet" "$HOME/godot" >> "$GITHUB_PATH"
+          printf 'DOTNET_ROOT=%s\n' "$HOME/.dotnet" >> "$GITHUB_ENV"
+      - name: 匯出並從封裝重新啟動
+        run: |
+          set -euo pipefail
+          mkdir -p preview/linux-x64
+          godot --headless --path src/Voyage.Godot --export-release "Linux" "$PWD/preview/linux-x64/Voyage"
+          test -x preview/linux-x64/Voyage
+          test -s preview/linux-x64/Voyage.pck
+          find preview/linux-x64 -name libcoreclr.so -size +0c | grep .
+          for notice in LICENSE.txt COPYRIGHT.txt; do
+            curl -fsSL "https://raw.githubusercontent.com/godotengine/godot/4.7.2-stable/$notice" -o "preview/linux-x64/GODOT_$notice"
+          done
+          printf 'Commit: %s\nExtract all files. Run ./Voyage in this directory.\n' "$GITHUB_SHA" > preview/linux-x64/BUILD.txt
+          tar -C preview/linux-x64 -czf Voyage-Linux-x64.tar.gz .
+          mkdir "$RUNNER_TEMP/voyage-smoke"
+          cd "$RUNNER_TEMP/voyage-smoke"
+          tar -xzf "$GITHUB_WORKSPACE/Voyage-Linux-x64.tar.gz"
+          env -u DOTNET_ROOT -u DOTNET_ROOT_X64 PATH=/usr/bin:/bin XDG_DATA_HOME="$RUNNER_TEMP/voyage-user" ./Voyage --headless --quit-after 90 --log-file "$RUNNER_TEMP/voyage-linux.log"
+          cat "$RUNNER_TEMP/voyage-linux.log"
+          grep -Fx VOYAGE_DEMO_TITLE_READY "$RUNNER_TEMP/voyage-linux.log"
+          ! grep -E '^(SCRIPT ERROR|ERROR):' "$RUNNER_TEMP/voyage-linux.log" || exit 1
+          echo LINUX_DEMO_START_OK
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Voyage-Linux-x64
+          path: Voyage-Linux-x64.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14

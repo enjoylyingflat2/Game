@@ -131,7 +131,7 @@ func _play(use_mouse: bool, target: String, crates: int, round_id: String, seed:
 			if use_mouse and not settlement_path.is_empty():
 				if not await _take_screenshot(settlement_path):
 					return false
-		var index := 1 if (phase == "cargo" and crates == 1) or (phase == "reroute" and target == "manila") else 0
+		var index := 1 if phase == "title" or (phase == "cargo" and crates == 1) or (phase == "reroute" and target == "manila") else 0
 		var button := _action(index)
 		if not button or not button.is_visible_in_tree() or button.disabled or button.text.strip_edges().is_empty():
 			_fail("找不到可點的選項：" + phase)
