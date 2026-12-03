@@ -41,7 +41,8 @@ public partial class FreeSailingView : Control
     FreeRivalDeparture? viewedBerth;
     string advisedPort="";
     Label offerCard=null!,offerReceipt=null!,offerDispatch=null!;
-    Button offerMarket=null!,offerPort=null!,offerDeliver=null!,offerNext=null!;
+    Button offerMarket=null!,offerPort=null!,offerDeliver=null!,offerNext=null!,offerArchive=null!;
+    bool showExpiredPapers;
     Button goods=null!,reportGoods=null!,marketTab=null!,reportsTab=null!;
     CargoPickerOverlay picker=null!;
     SpinBox quantity=null!;
@@ -225,6 +226,7 @@ public partial class FreeSailingView : Control
         });
         offerDispatch=Line(offers,"",15,Muted);offerDispatch.Name="OfferDispatch";
         offerReceipt=Line(offers,"",14,Gold);
+        offerArchive=Act(offers,"OfferArchive","看舊船單",ToggleOfferArchive);
 
         tavern=Col(rail);tavernHeading=Line(tavern,"望潮酒館",20,Gold);
         tavernName=Line(tavern,"",16,Ivory);
@@ -278,6 +280,7 @@ public partial class FreeSailingView : Control
     }
     void OpenOffers()
     {
+        showExpiredPapers=false;
         // A chosen, feasible sheet stays pinned while comparing its market price.
         // Correct a stale default only when explicitly reopening the drawer, not on redraw.
         if(Game.Offer is not {} current||current.DaysLeft<0||current.EtaDays>current.DaysLeft)
@@ -415,14 +418,14 @@ public partial class FreeSailingView : Control
         // First prefer the exact actionable buyer from the same meeting; never leave the old selection showing.
         if(contact.DecisionBuyerId.Length>0&&Game.SelectOffer(contact.DecisionBuyerId))
         {
-            markedReport=null;Page("offers");return;
+            markedReport=null;showExpiredPapers=false;Page("offers");return;
         }
         if(contact.Changes.FirstOrDefault() is {} quote)
         {
             markedReport=quote;markedReportDay=crossingDay;reportGood=quote.Good;Page("reports");return;
         }
         foreach(var o in contact.NewOffers)
-            if(Game.SelectOffer(o.BuyerId)){markedReport=null;Page("offers");return;}
+            if(Game.SelectOffer(o.BuyerId)){markedReport=null;showExpiredPapers=false;Page("offers");return;}
         Page("journal");
     }
     void ArrangeStage(bool inHarbor)
@@ -637,30 +640,46 @@ public partial class FreeSailingView : Control
     }
     static string EmptyBuyHint(string cause)=>cause.Contains("交易窗",StringComparison.Ordinal)
         ?"本窗買入額度已用完。":"目前不能買："+cause+"。";
+    FreeBuyerOffer[] PaperShelf()=>Game.Offers().Where(o=>(o.DaysLeft<0)==showExpiredPapers).ToArray();
+    void ToggleOfferArchive()
+    {
+        showExpiredPapers=!showExpiredPapers;
+        var listed=PaperShelf();
+        if(listed.FirstOrDefault() is {} first)Game.SelectOffer(first.BuyerId);
+        Refresh();DeskTop();
+    }
     void NextOffer()
     {
-        var offersInLog=Game.Offers();
-        if(offersInLog.Length<2)return;
+        var shelf=PaperShelf();
+        if(shelf.Length==0)return;
         string? selected=Game.Offer?.BuyerId;
-        int current=Array.FindIndex(offersInLog,x=>x.BuyerId==selected);
-        Game.SelectOffer(offersInLog[(current+1)%offersInLog.Length].BuyerId);
+        int current=Array.FindIndex(shelf,x=>x.BuyerId==selected);
+        Game.SelectOffer(shelf[(current+1)%shelf.Length].BuyerId);
         Refresh();
     }
     void RefreshOffer(bool dock)
     {
-        var o=Game.Offer;bool active=o!=null&&o.DaysLeft>=0&&o.State!="expired";
-        var offersInLog=Game.Offers();
-        int current=Array.FindIndex(offersInLog,x=>x.BuyerId==o?.BuyerId);
-        offerNext.Visible=offersInLog.Length>1;
-        offerNext.Text=$"下一張 {current+1}/{offersInLog.Length}";
+        var all=Game.Offers();
+        int old=all.Count(x=>x.DaysLeft<0);
+        var shelf=all.Where(x=>(x.DaysLeft<0)==showExpiredPapers).ToArray();
+        int current=Array.FindIndex(shelf,x=>x.BuyerId==Game.Offer?.BuyerId);
+        var o=current>=0?shelf[current]:null;
+        bool active=o!=null&&o.DaysLeft>=0&&o.State!="expired";
+        offerNext.Visible=shelf.Length>1||(current<0&&shelf.Length>0);
+        offerNext.Text=current<0?"打開可用船單":$"下一張 {current+1}/{shelf.Length}";
+        offerArchive.Visible=showExpiredPapers||old>0;
+        offerArchive.Text=showExpiredPapers?"回現行船單":$"看過期船單（{old}）";
         offerDispatch.Text=o?.Dispatch??"";
         offerDispatch.Visible=offerDispatch.Text.Length!=0;
-        SetMeta("offer_sheet_count",offersInLog.Length);
+        SetMeta("offer_sheet_count",all.Length);
+        SetMeta("offer_archive_open",showExpiredPapers);
         offerMarket.Disabled=!active||!dock;offerPort.Disabled=!active;
         offerDeliver.Disabled=o?.CanDeliver!=true;
         offerReceipt.Text=Game.LastOfferResult??"";
-        offerReceipt.Visible=offerReceipt.Text.Length>0;
-        if(o==null)offerCard.Text="暫無新船單。靠港或遇船時可留意新消息。";
+        offerReceipt.Visible=offerReceipt.Text.Length>0&&
+            (active||showExpiredPapers||Game.LastEvent?.Kind=="offer-sold");
+        if(o==null)offerCard.Text=shelf.Length>0?"有未閱讀的船單。":
+            showExpiredPapers?"沒有留下的過期船單。":"眼下沒有新船單。照自己的路走，有船傳新單再看。";
         else
         {
             string state=o.State switch

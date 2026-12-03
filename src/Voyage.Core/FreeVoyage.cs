@@ -44,14 +44,16 @@ public sealed partial class FreeVoyage
     private readonly Dictionary<(string,string),RouteGeometry> geometry=new();
     private readonly List<FreeVisit> visits=new();
 
-    public FreeVoyage(string json,int seed=DefaultSeed)
+    public FreeVoyage(string json,int seed=DefaultSeed,string? origin=null)
     {
+        Origin=FindOrigin(origin);
         catalog=Catalog.Parse(json);
         dockCatalogText=json;
         dockCatalogHash=DockHash(json);
         if(CoastalOfferPilot.Fits(catalog))
             foreach(var id in new[]{CoastalOfferPilot.First,CoastalOfferPilot.Second})buyers.Add(id,new(catalog,id));
         world=new World(catalog,seed,false,[],buyers.Count>0);
+        ApplyStartingOrigin();
         fleet=new MerchantFleet(catalog.Ports.Select(p=>p.Id),
             world.Actors.Where(a=>!buyers.ContainsKey(a)),seed);
         Ports=Array.AsReadOnly(catalog.Ports.Select(p=>new FreePort(p.Id,p.Name,p.Lat,p.Lon,

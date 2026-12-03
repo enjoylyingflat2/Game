@@ -132,6 +132,38 @@ public partial class FirstVoyageView : Control
                 i==current?1:0,2,0,0));
         }
     }
+    private int originIndex;
+
+    OptionButton AddOpeningChoice()
+    {
+        var row=new HBoxContainer();
+        row.AddThemeConstantOverride("separation",8);
+        _detail.AddChild(row);
+        row.AddChild(Words("出身",15,DarkInk));
+        var pick=new OptionButton{Name="FreeOriginChoice",CustomMinimumSize=new Vector2(154,32),
+            MouseDefaultCursorShape=CursorShape.PointingHand};
+        pick.AddThemeFontSizeOverride("font_size",15);
+        pick.AddThemeStyleboxOverride("normal",Box(Paper,Stroke,1,5,10,3));
+        pick.AddThemeStyleboxOverride("hover",Box(new Color("#faeed1"),Red,1,5,10,3));
+        pick.AddThemeColorOverride("font_color",DarkInk);
+        pick.AddThemeColorOverride("font_hover_color",DarkInk);
+        pick.AddThemeColorOverride("font_focus_color",DarkInk);
+        foreach(var person in FreeVoyage.StartingOrigins)pick.AddItem(person.Name);
+        pick.Selected=originIndex;
+        row.AddChild(pick);
+        var brief=Words("",14,DarkInk);
+        row.AddChild(brief);
+        void Present()
+        {
+            var origin=FreeVoyage.StartingOrigins[originIndex];
+            brief.Text=$"{Money(origin.Cash)} 銀・{origin.Supplies} 日糧・{origin.Capacity} 艙";
+            SetMeta("opening_origin",origin.Id);
+        }
+        pick.ItemSelected+=index=>{originIndex=(int)index;Present();};
+        Present();
+        return pick;
+    }
+
     void ShowTitle()
     {
         _trip=null;LayoutTitle(true);Clear(_detail);MarkSteps(-1);
@@ -150,6 +182,7 @@ public partial class FirstVoyageView : Control
             _detail.AddChild(Words("選港、挑貨，從月港起錨。",22,DarkInk));
             _detail.AddChild(Words("第一次掌舵，可先走一趟首航教學。",16,QuietInk));
         }
+        var originPick=AddOpeningChoice();
         _status.Text="六港商路　｜　季風與信船";
         bool saved=FreeVoyage.HasDockSave(DockSaveDirectory());
         SetActions(saved?["自由航行","首航教學","續玩存檔"]:["自由航行","首航教學"],i=>{
@@ -157,7 +190,14 @@ public partial class FirstVoyageView : Control
             else if(i==2)ResumeAtDock();
             else OpenFree();
         });
-        ExportInputTrace.Hits(this,_orders.GetNode<Button>("Action0"));
+        var firstAction=_orders.GetNode<Button>("Action0");
+        var lastAction=_orders.GetNode<Button>(saved?"Action2":"Action1");
+        // The actions still cycle by arrows; Tab also reaches the optional origin selector.
+        firstAction.FocusPrevious=firstAction.GetPathTo(originPick);
+        lastAction.FocusNext=lastAction.GetPathTo(originPick);
+        originPick.FocusNext=originPick.GetPathTo(firstAction);
+        originPick.FocusPrevious=originPick.GetPathTo(lastAction);
+        ExportInputTrace.Hits(this,firstAction);
     }
     internal static string DockSaveDirectory()=>ProjectSettings.GlobalizePath("user://voyage-saves");
 
@@ -173,11 +213,12 @@ public partial class FirstVoyageView : Control
         try
         {
             int seed=restored is null?FreeSeed():0;
-            var view=new FreeSailingView {Name="FreeView", Game=restored??new FreeVoyage(WorldResources.DefaultJson(),seed),
+            var view=new FreeSailingView {Name="FreeView", Game=restored??new FreeVoyage(WorldResources.DefaultJson(),seed,FreeVoyage.StartingOrigins[originIndex].Id),
                 ToggleFullscreen=ToggleGameWindow};
             if(restored is null)SetMeta("free_seed",seed);
             else RemoveMeta("free_seed");
             SetMeta("free_resumed",restored!=null);
+            SetMeta("free_origin",view.Game.Origin.Id);
             view.Leave=()=>{RemoveChild(view);view.QueueFree();ShowTitle();};
             _margins.Hide();if(_cover!=null)_cover.Hide();SetMeta("stage_id","free");AddChild(view);
             view.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);

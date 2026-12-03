@@ -11,8 +11,10 @@ if [[ "$version" != 4.7.2.*mono* ]]; then
   printf '需要 Godot 4.7.2 .NET；目前為 %s\n' "$version" >&2
   exit 2
 fi
-dotnet build "$project/Voyage.Godot.csproj"
-"$godot" --headless --path "$project" --build-solutions --quit
+printf '%s\n' '走查準備：建置 C#' >&2
+timeout --kill-after=15s 150s dotnet build "$project/Voyage.Godot.csproj"
+printf '%s\n' '走查準備：Godot 匯入與建置' >&2
+timeout --kill-after=15s 120s "$godot" --headless --path "$project" --build-solutions --quit
 args=(--path "$project" --script "$repo/tools/godot/walkthrough.gd")
 user_args=()
 [[ -z "${DEMO_SCENARIO:-}" ]] || user_args+=("--demo-scenario=$DEMO_SCENARIO")
@@ -29,6 +31,6 @@ fi
 if (( ${#user_args[@]} )); then args+=(-- "${user_args[@]}"); fi
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
-timeout 90s "$godot" "${args[@]}" | tee "$log"
+timeout --kill-after=15s 90s "$godot" "${args[@]}" | tee "$log"
 grep -Fxq 'WALKTHROUGH_OK 2/2 + restart' "$log" || { echo '未收到兩條航線與重玩的走查完成訊號' >&2; exit 1; }
 if [[ -n "${png:-}" ]]; then test -s "$png" && test -s "$settlement"; fi

@@ -14,7 +14,9 @@ public sealed partial class FreeVoyage
     private readonly List<DockStep> dockSteps=new();
     private bool dockStepLimit;
     private sealed record DockStep(string Kind,string Target,int Quantity);
-    private sealed record DockPayload(int Version,string CatalogHash,int Seed,int Day,DockStep[] Steps,string State);
+    private sealed record DockPayload(int Version,string CatalogHash,int Seed,int Day,DockStep[] Steps,string State,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        string? Origin=null);
     private sealed record DockEnvelope(DockPayload Payload,string Checksum);
     private static readonly JsonSerializerOptions DockJson=new()
     {
@@ -74,7 +76,7 @@ public sealed partial class FreeVoyage
         if(AtSea)throw new InvalidOperationException("靠港後才能存檔。");
         if(dockStepLimit||world.Day>MaxDockDays)throw new InvalidOperationException("航海存檔已達本版上限。舊存檔未更動。");
         var payload=new DockPayload(DockSaveVersion,dockCatalogHash,world.PilotSeed,world.Day,
-            dockSteps.ToArray(),CurrentDockDigest());
+            dockSteps.ToArray(),CurrentDockDigest(),Origin==StartingOrigins[0]?null:Origin.Id);
         var path=DockPath(root);
         var dir=Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(dir);
@@ -109,7 +111,7 @@ public sealed partial class FreeVoyage
     {
         if(!string.Equals(payload.CatalogHash,DockHash(json),StringComparison.Ordinal))
             throw BadDock("與目前遊戲資料不符");
-        var result=new FreeVoyage(json,payload.Seed);
+        var result=new FreeVoyage(json,payload.Seed,payload.Origin);
         foreach(var step in payload.Steps)
         {
             switch(step.Kind)
@@ -148,6 +150,7 @@ public sealed partial class FreeVoyage
             if(p is null||p.Steps is null||p.CatalogHash is null||p.State is null||file.Checksum is null)
                 throw BadDock("缺少必要資料");
             if(p.Version!=DockSaveVersion)throw BadDock("版本不同");
+            if(!ValidOrigin(p.Origin))throw BadDock("不知道這張出航帳的出身");
             if(p.Day is <FirstFreeSailingDay or >MaxDockDays||p.Steps.Length>MaxDockSteps||
                 p.Steps.Count(s=>s?.Kind is ("tick" or "survey-watch"))!=p.Day-FirstFreeSailingDay||p.Steps.Any(s=>!ValidDockStep(s)))
                 throw BadDock("航程資料不完整");

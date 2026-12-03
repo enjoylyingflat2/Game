@@ -697,6 +697,57 @@ func _test_optional_survey() -> bool:
 	print("FREE_SURVEY_REAL_HOLD_AND_ARRIVAL_OK")
 	return await _do("ReturnTitle")
 
+func _test_origin_and_archive() -> bool:
+	var choice:=current_scene.find_child("FreeOriginChoice",true,false) as OptionButton
+	if not choice:
+		_fail("標題缺三種可略過的出身")
+		return false
+	for i in 5:
+		if root.gui_get_focus_owner()==choice:
+			break
+		_key(KEY_TAB)
+		await process_frame
+	if root.gui_get_focus_owner()!=choice:
+		_fail("出身選擇不能只靠滑鼠")
+		return false
+	if not await _click(choice):
+		return false
+	_key(KEY_END)
+	_key(KEY_ENTER)
+	await _settle()
+	if current_scene.get_meta("opening_origin","")!="warehouse":
+		_fail("出身沒有套用到標題的起手預覽")
+		return false
+	if not await _click(current_scene.get_node_or_null("%Orders/Action0") as Button):
+		return false
+	free=current_scene.get_node_or_null("FreeView") as Control
+	if not free or current_scene.get_meta("free_origin","")!="warehouse" or int(free.get_meta("cash_cents",0))!=19600 or int(free.get_meta("supplies",0))!=60:
+		_fail("貨棧出身須真實帶入起手資源")
+		return false
+	_key(KEY_O)
+	await _settle()
+	for i in 48:
+		var archive:=_button("OfferArchive")
+		if archive and archive.is_visible_in_tree():
+			break
+		if not await _do("HarborTab") or not await _do("WaitDay"):
+			return false
+		_key(KEY_O)
+		await _settle()
+	var before:=int(free.get_meta("day",0))
+	if not await _do("OfferArchive") or not bool(free.get_meta("offer_archive_open",false)):
+		_fail("實際過期船單應有可翻閱的舊頁")
+		return false
+	var card:=free.find_child("OfferCard",true,false) as Label
+	if not card or not card.text.contains("已逾期"):
+		_fail("舊頁必須看得到過期日期狀態")
+		return false
+	if not await _do("OfferArchive") or bool(free.get_meta("offer_archive_open",true)) or int(free.get_meta("day",0))!=before:
+		_fail("回現行船單不應消耗時間")
+		return false
+	print("FREE_ORIGIN_AND_PAPER_ARCHIVE_OK")
+	return await _do("ReturnTitle")
+
 func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--screenshots="):
@@ -930,6 +981,8 @@ func _run() -> void:
 		return
 	print("FREE_AMBIENT_CONTINUES_OK")
 	if not await _test_optional_survey():
+		return
+	if not await _test_origin_and_archive():
 		return
 	print("FREE_WALKTHROUGH_OK")
 	quit(0)

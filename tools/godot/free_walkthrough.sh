@@ -6,8 +6,10 @@ project="$repo/src/Voyage.Godot"
 godot="${GODOT_BIN:-godot}"
 version="$("$godot" --version)"
 [[ "$version" == 4.7.2.*mono* ]] || { printf '需要 Godot 4.7.2 .NET；目前為 %s\n' "$version" >&2; exit 2; }
-dotnet build "$project/Voyage.Godot.csproj"
-"$godot" --headless --path "$project" --build-solutions --quit
+printf '%s\n' '走查準備：建置 C#' >&2
+timeout --kill-after=15s 150s dotnet build "$project/Voyage.Godot.csproj"
+printf '%s\n' '走查準備：Godot 匯入與建置' >&2
+timeout --kill-after=15s 120s "$godot" --headless --path "$project" --build-solutions --quit
 args=(--path "$project" --script "$repo/tools/godot/free_walkthrough.gd")
 if (( $# )); then
   screenshot_dir="$(realpath -m "$1")"
@@ -18,7 +20,7 @@ else
 fi
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
-timeout 170s "$godot" "${args[@]}" 2>&1 | tee "$log"
+timeout --kill-after=15s 170s "$godot" "${args[@]}" 2>&1 | tee "$log"
 if grep -E "(ERROR):.*(focus_entered|tree_exited)|^SCRIPT ERROR:" "$log"; then
   printf '走查出現選單訊號或腳本錯誤。\n' >&2
   exit 1
