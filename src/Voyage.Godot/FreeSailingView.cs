@@ -137,7 +137,7 @@ public partial class FreeSailingView : Control
         seaNotice=new SeaNotice{Name="SeaNotice",Read=ReadCrossing,Resume=ResumeSailing};
         middle.AddChild(seaNotice);
         seaNotice.Position=new Vector2(14,14);
-        seaNotice.Size=new Vector2(394,80);
+        seaNotice.Size=new Vector2(414,80);
         feedback=new VoyageFeel{Name="VoyageFeel"};
         middle.AddChild(feedback);
         feedback.AnchorLeft=feedback.AnchorRight=.46f;
@@ -371,7 +371,7 @@ public partial class FreeSailingView : Control
                     quote!=null?$"{quote.PortName}・{quote.GoodName} 報價有變":"有可取捨的新商情";
                 notice.Text="新訊 · 已暫停";
                 seaNotice.Display("遇船｜"+contact.PartnerName,choice,true,canRead,
-                    picked!=null?"收貨期限 "+picked.DueDate:quote!=null?QuoteEvidence(quote):"");
+                    picked!=null?"收貨期限 "+picked.DueDate:quote!=null?QuoteEvidence(quote):"",contact.PartnerId);
             }
             else
             {
@@ -382,7 +382,7 @@ public partial class FreeSailingView : Control
                 string caption=quote!=null?$"{quote.PortName}・{quote.GoodName} {Money(quote.BidCents)}/件，不停航":
                     sheet!=null?$"{sheet.PortName}・{sheet.GoodName}船單，不停航":"無新貨訊，繼續航行";
                 seaNotice.Display("過船｜"+contact.PartnerName,caption,false,canRead,
-                    quote!=null?QuoteEvidence(quote):sheet!=null?"收貨期限 "+sheet.DueDate:"");
+                    quote!=null?QuoteEvidence(quote):sheet!=null?"收貨期限 "+sheet.DueDate:"",contact.PartnerId);
             }
         }
     }
@@ -616,6 +616,7 @@ public partial class FreeSailingView : Control
         if(papers.Length==0){berthNote.Text="這幾日沒見到競商裝貨離港。";return;}
         berthIndex%=papers.Length;
         var note=papers[berthIndex];viewedBerth=note;
+        string observedName=RivalFace.Of(note.RivalId) is {} person?$"{person.Captain}（{note.RivalName}）":note.RivalName;
         berthNext.Text=$"下一張 {berthIndex+1}/{papers.Length}";
         berthMark.Text="海圖標記 "+note.PortName;
         string timing=note.HasSupplies?note.ArrivalLeadDays switch {
@@ -623,7 +624,7 @@ public partial class FreeSailingView : Control
             <0=>$"我船估晚 {-note.ArrivalLeadDays} 日",
             _=>"我船估同日到"
         }:"現有補給不足";
-        berthNote.Text=$"{note.RivalName}　{note.DepartureDate}\n裝 {note.GoodName} {note.Units} 件。起錨時往{note.PortName}，可能改道。"+
+        berthNote.Text=$"{observedName}　{note.DepartureDate}\n裝 {note.GoodName} {note.Units} 件。起錨時往{note.PortName}，可能改道。"+
             $"\n原估 {note.RivalPlannedArrivalDate} 靠港；{timing}。"+
             (note.SharesCargo?"\n同貨；若對方先賣，櫃檯開價可能變。":"");
         SetMeta("rival_note_port",note.Port);

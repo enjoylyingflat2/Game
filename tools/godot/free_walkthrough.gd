@@ -250,6 +250,12 @@ func _sample_ambient(previous: int) -> int:
 	return count
 
 func _check_chart_layout() -> bool:
+	for company in ["ink","coral","brass"]:
+		var texture := load("res://Art/People/Rivals/"+company+"-b.webp") as Texture2D
+		if not texture or texture.get_size()!=Vector2(216,216):
+			_fail("對手水彩頭像沒有完整封裝："+company)
+			return false
+	print("FREE_THREE_ORIGINAL_RIVAL_PORTRAITS")
 	if not bool(free.get_meta("chart_art_ready",false)):
 		_fail("實際海圖沒有載入水彩美術")
 		return false
