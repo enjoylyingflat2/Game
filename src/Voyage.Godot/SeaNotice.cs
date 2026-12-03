@@ -31,8 +31,14 @@ public partial class SeaNotice : PanelContainer
         shortLine=MakeLabel(column,15,Pen);
         evidenceLine=MakeLabel(column,13,Clay);
         saluteLine=MakeLabel(column,13,Clay);
-        foreach(var detailed in new[]{shortLine,evidenceLine,saluteLine})
-            detailed.AutowrapMode=TextServer.AutowrapMode.WordSmart;
+        // The glance panel has no automatic height from wrapped labels before layout.
+        // Explicit single-line rows restore the actual headline, evidence and greeting.
+        shortLine.Name="EncounterHeadline";
+        evidenceLine.Name="EncounterEvidence";
+        saluteLine.Name="EncounterSalute";
+        shortLine.CustomMinimumSize=new Vector2(0,22);
+        evidenceLine.CustomMinimumSize=new Vector2(0,19);
+        saluteLine.CustomMinimumSize=new Vector2(0,19);
         actions=new HBoxContainer{MouseFilter=MouseFilterEnum.Ignore};column.AddChild(actions);
         actions.AddThemeConstantOverride("separation",6);
         read=MakeButton(actions,"EncounterRead","讀新訊 [J]",Read);
