@@ -76,6 +76,7 @@ if ! grep -Fxq 'VOYAGE_FREE_READY' "$trace"; then
   click Action0
 fi
 click MarketTab
+grep -Fxq 'VOYAGE_YUEGANG_ART_READY' "$trace" || die 'watercolor asset did not load in the export'
 for pane in market report; do
   if [[ $pane == market ]]; then
     selector=GoodSelector

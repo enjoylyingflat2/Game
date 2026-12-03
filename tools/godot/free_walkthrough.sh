@@ -23,9 +23,11 @@ if grep -E "(ERROR):.*(focus_entered|tree_exited)|^SCRIPT ERROR:" "$log"; then
   printf '走查出現選單訊號或腳本錯誤。\n' >&2
   exit 1
 fi
+grep -Fxq 'YUEGANG_LANDING_OK' "$log"
+grep -Fxq 'YUEGANG_ARRIVAL_OK' "$log"
 grep -Fxq 'FREE_WALKTHROUGH_OK' "$log"
 grep -Eq '^FREE_OFFER_HANDOVER tayouan silk cost=[0-9]+ paid=[0-9]+$' "$log"
 grep -Eq '^FREE_OFFER_HANDOVER manila sugar cost=[0-9]+ paid=[0-9]+$' "$log"
 if [[ -n "${screenshot_dir:-}" ]]; then
-  for screenshot in 01-月港 02-航行 02b-海上換貨 03-大員 04-船傳商情 05-生絲船單-出發 05-生絲船單-交貨 06-蔗糖船單-出發 06-蔗糖船單-交貨; do test -s "$screenshot_dir/$screenshot.png"; done
+  for screenshot in 00-月港水彩入口 01b-月港酒館 01-月港 02-航行 02b-海上換貨 03-大員 04-船傳商情 05-生絲船單-出發 05-生絲船單-交貨 06-蔗糖船單-出發 06-蔗糖船單-交貨 07-回到月港; do test -s "$screenshot_dir/$screenshot.png"; done
 fi

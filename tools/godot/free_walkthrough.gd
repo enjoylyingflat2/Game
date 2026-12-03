@@ -134,6 +134,84 @@ func _shot(name: String) -> bool:
 func _location() -> Vector2:
 	return Vector2(float(free.get_meta("player_lon",0.0)),float(free.get_meta("player_lat",0.0)))
 
+func _leave_landing() -> bool:
+	if not bool(free.get_meta("harbor_landing",false)):
+		return true
+	var day := int(free.get_meta("day",-1))
+	if not await _do("YuegangBackChart"):
+		return false
+	if bool(free.get_meta("harbor_landing",true)) or int(free.get_meta("day",-1))!=day:
+		_fail("關閉月港入口不應耗時")
+		return false
+	return true
+
+func _yuegang_landing() -> bool:
+	if not bool(free.get_meta("harbor_landing",false)) or not bool(free.get_meta("harbor_art_ready",false)):
+		_fail("開始自由航行應顯示月港 B 水彩港景")
+		return false
+	for id in ["Port_yuegang","Port_tayouan","SailButton"]:
+		var control := _button(id)
+		if control and control.is_visible_in_tree():
+			_fail("月港場景背後的海圖控制不應可見：" + id)
+			return false
+	if not await _shot("00-月港水彩入口"):
+		return false
+	if not await _do("YuegangMarket"):
+		return false
+	var buy := _button("BuyOne")
+	if not buy or not buy.is_visible_in_tree() or int(free.get_meta("buy_preview_cents",0))<=0:
+		_fail("月港交易所沒有接上真實市場")
+		return false
+	if not await _do("YuegangSupplies"):
+		return false
+	var cash := int(free.get_meta("cash_cents",0))
+	var supplies := int(free.get_meta("supplies",0))
+	var day := int(free.get_meta("day",-1))
+	if not await _keyboard_accept("YuegangBuySupplies"):
+		return false
+	if int(free.get_meta("cash_cents",0))>=cash or int(free.get_meta("supplies",0))!=supplies+5 or int(free.get_meta("day",-1))!=day:
+		_fail("補給沒有以現銀購買五日份")
+		return false
+	if not await _leave_landing() or not await _do("YuegangEnterHarbor"):
+		return false
+	if not bool(free.get_meta("harbor_landing",false)):
+		_fail("停泊月港時無法從海圖返回港景")
+		return false
+	return true
+
+func _yuegang_tavern() -> bool:
+	var cash := int(free.get_meta("cash_cents",0))
+	var day := int(free.get_meta("day",-1))
+	if not await _do("YuegangTavern") or not await _do("TavernHold"):
+		return false
+	if not str(free.get_meta("tavern_good","")) in ["silk","porcelain"]:
+		_fail("酒館沒有依目前貨艙顯示貨物線索")
+		return false
+	if not await _keyboard_accept("TavernSilk"):
+		return false
+	if free.get_meta("tavern_good","")!="silk":
+		_fail("沒有切回生絲線索")
+		return false
+	var source := str(free.get_meta("tavern_source",""))
+	var date := str(free.get_meta("tavern_quote_day",""))
+	if not date.is_empty() and (source.is_empty() or date.length()!=10 or date[4]!="/" or date[7]!="/"):
+		_fail("酒館商情日期與來源不完整")
+		return false
+	if not await _shot("01b-月港酒館"):
+		return false
+	var mark := _button("TavernMarkPort")
+	if mark and mark.is_visible_in_tree() and not mark.disabled:
+		if not await _do("TavernMarkPort"):
+			return false
+		if bool(free.get_meta("harbor_landing",true)) or free.get_meta("selected_port","") in ["","yuegang"]:
+			_fail("標記線索港口應返回海圖並選定外港")
+			return false
+	if int(free.get_meta("cash_cents",0))!=cash or int(free.get_meta("day",-1))!=day or free.get_meta("destination","missing")!="":
+		_fail("酒館線索或標港不應扣錢、耗時或替玩家出航")
+		return false
+	print("YUEGANG_LANDING_OK")
+	return true
+
 func _fulfill_offer(good: String, destination: String, units: int, shot: String) -> bool:
 	_key(KEY_O)
 	await _settle()
@@ -165,7 +243,7 @@ func _fulfill_offer(good: String, destination: String, units: int, shot: String)
 	if free.get_meta("destination","missing")!="" or free.get_meta("selected_port","")!=destination or int(free.get_meta("day",0))!=day:
 		_fail("標港不應自動啟航或耗時")
 		return false
-	if not await _do("SailButton"):
+	if not await _leave_landing() or not await _do("SailButton"):
 		return false
 	var guard := Time.get_ticks_msec()+25000
 	while free.get_meta("port","")=="" and Time.get_ticks_msec()<guard:
@@ -200,6 +278,8 @@ func _run() -> void:
 	free = current_scene.get_node_or_null("FreeView") as Control
 	if not free or free.get_meta("port","")!="yuegang" or int(free.get_meta("ship_count",0))<8:
 		_fail("自由航行沒有載入月港及商船")
+		return
+	if not await _yuegang_landing():
 		return
 	for port in ["yuegang","tayouan","manila","macau","nagasaki","hoian"]:
 		if not _button("Port_"+port):
@@ -241,7 +321,7 @@ func _run() -> void:
 	print("FREE_BATCH_BUY 3+1 cents=",silk_buy,"+",other_buy)
 	if not await _shot("01-月港"):
 		return
-	if not await _do("Port_manila") or not await _do("SailButton"):
+	if not await _yuegang_tavern() or not await _leave_landing() or not await _do("Port_manila") or not await _do("SailButton"):
 		return
 	if free.get_meta("port","missing")!="" or free.get_meta("destination","")!="manila":
 		_fail("選了馬尼拉但未出港")
@@ -293,7 +373,7 @@ func _run() -> void:
 		return
 	if not await _do("HarborTab"):
 		return
-	if not await _do("SailButton"):
+	if not await _leave_landing() or not await _do("SailButton"):
 		return
 	if free.get_meta("destination","")!="tayouan" or free.get_meta("event_kind","")!="turn":
 		_fail("海中無法真正改道至大員")
@@ -323,6 +403,9 @@ func _run() -> void:
 	var arrival_day := int(free.get_meta("day",start_day))
 	if arrival_day<=start_day or free.get_meta("event_kind","")!="arrival":
 		_fail("到港日期或自動暫停事件錯誤")
+		return
+	if bool(free.get_meta("harbor_landing",false)):
+		_fail("大員不應打開月港港景")
 		return
 	if not await _shot("03-大員"):
 		return
@@ -374,6 +457,24 @@ func _run() -> void:
 		return
 	if not await _fulfill_offer("sugar","manila",5,"06-蔗糖船單"):
 		return
+	if not await _do("HarborTab") or not await _do("Port_yuegang") or not await _do("SailButton"):
+		return
+	if free.get_meta("port","missing")!="" or free.get_meta("destination","")!="yuegang" or bool(free.get_meta("harbor_landing",false)):
+		_fail("離開馬尼拉後應先在海上往月港航行")
+		return
+	var return_deadline := Time.get_ticks_msec()+25000
+	while free.get_meta("port","")=="" and Time.get_ticks_msec()<return_deadline:
+		await process_frame
+		if bool(free.get_meta("paused",false)) and free.get_meta("event_kind","")=="encounter":
+			if not await _do("PauseButton"):
+				return
+	await _settle()
+	if free.get_meta("port","")!="yuegang" or free.get_meta("destination","missing")!="" or free.get_meta("event_kind","")!="arrival" or not bool(free.get_meta("harbor_landing",false)) or not bool(free.get_meta("harbor_art_ready",false)):
+		_fail("實際抵達並停泊月港時，水彩港景應自動重開")
+		return
+	if not await _shot("07-回到月港"):
+		return
+	print("YUEGANG_ARRIVAL_OK")
 	if not await _do("ReturnTitle") or current_scene.get_meta("stage_id","")!="title":
 		_fail("完成兩張船單後應仍可回標題")
 		return
