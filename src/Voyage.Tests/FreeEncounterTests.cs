@@ -8,7 +8,7 @@ public sealed class FreeEncounterTests
 
     // Set the fixture's boat and earlier paper, then let the two ordinary sail orders
     // and the real passage/quote exchange determine the time and authenticity of the meeting.
-    private static FreeVoyage Cross(int previous,int delivered,bool carry)
+    private static FreeVoyage Cross(int previous,int delivered,bool carry,string alternative="")
     {
         var v=Launch();var w=v.RulesForTest;
         if(carry)Assert.True(v.Buy("silk",4).Ok);
@@ -27,8 +27,11 @@ public sealed class FreeEncounterTests
         var dated=other.Known["tayouan"];
         Quote With(int bid,int day)=>dated with { Day=day,
             Bid=dated.Bid.ToDictionary(x=>x.Key,x=>x.Key=="silk"?bid:x.Value) };
-        other.Known.Clear();other.Known["tayouan"]=With(delivered,w.Day);
-        w.State.Ships["player"].Known["tayouan"]=With(previous,w.Day-2);
+        string quoted=alternative.Length==0?"tayouan":alternative;
+        other.Known.Clear();other.Known[quoted]=With(delivered,w.Day) with {Port=quoted};
+        var book=w.State.Ships["player"].Known;
+        book[quoted]=With(previous,w.Day-2) with {Port=quoted};
+        if(quoted!="tayouan")book["tayouan"]=With(400,w.Day-2);
         for(int i=0;i<4;i++)
         {
             v.Tick();
@@ -74,6 +77,22 @@ public sealed class FreeEncounterTests
         Assert.Contains($"{q.OldAgeAtArrival} → {q.AgeAtArrival} 日",v.LastEvent.Message);
         v.Tick();
         Assert.Null(v.LastEncounter);
+    }
+
+    [Theory]
+    [InlineData(550,549,false)] // A second carrier quotes essentially the same attractive turn.
+    [InlineData(550,620,true)]  // A materially better bid still warrants a second decision.
+    [InlineData(390,550,true)]  // A quoted harbor turns into a newly attractive destination.
+    public void AnotherShipsSmallRevisionToAnAlreadyGoodAlternativeDoesNotStopMe(int old,int next,bool interrupt)
+    {
+        var v=Cross(old,next,true,"macau");
+        var h=Assert.IsType<FreeEncounterHint>(v.LastEncounter);
+        var paper=Assert.Single(h.Changes.Where(x=>x.Port=="macau"&&x.Good=="silk"));
+        Assert.False(paper.OnCourse);
+        Assert.Equal(next,paper.BidCents);
+        Assert.Equal(interrupt,paper.NeedsDecision);
+        Assert.Equal(interrupt,h.NeedsDecision);
+        Assert.Equal(next,Assert.Single(v.Reports().Where(r=>r.Port=="macau"&&r.Good=="silk")).BidCents);
     }
 
     [Fact]

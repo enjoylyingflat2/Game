@@ -399,8 +399,15 @@ public sealed partial class FreeVoyage
                 else if(q.Port!=course&&plan!=null)
                 {
                     int remaining=after.Destination==course?after.Remaining:0;
-                    long edge=(long)(bid-plan.Bid[good])*n-(long)(eta-remaining)*World.SupplyCents;
-                    material=edge>=Materiality(plan.Bid[good],n);
+                    int planBid=plan.Bid[good];
+                    long passageDifference=(long)(eta-remaining)*World.SupplyCents;
+                    long edge=(long)(bid-planBid)*n-passageDifference;
+                    long threshold=Materiality(planBid,n);
+                    // The player already had this alternative when its previous paper was
+                    // usable and worth a turn. A small refresh updates the notebook quietly.
+                    bool previouslyActionable=oldBid is int prior&&old!=null&&world.Day-old.Day+eta<=40&&
+                        ((long)prior-planBid)*n-passageDifference>=threshold;
+                    material=edge>=threshold&&(!previouslyActionable||Math.Abs(nominalDelta!.Value)>=threshold);
                 }
             }
             return new FreeEncounterChange(q.Source,Name(q.Source),q.Port,PortName(q.Port),good,CargoName(good),
