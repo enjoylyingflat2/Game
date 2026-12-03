@@ -89,4 +89,39 @@ public sealed class FreeDockCourierTests:IDisposable
         Assert.False(b.CourierLetterAction("return"));
         Assert.Contains("過了約好",b.LastEvent!.Message);
     }
+
+    [Fact]
+    public void RecruitAfterReturnedWordOnlyCanCompareDatedPlayerPapersAndSurvivesResume()
+    {
+        var v=Home(0);
+        Assert.False(v.RecruitLin());
+        Assert.True(v.CourierLetterAction("accept"));
+        Sail(v,"tayouan");
+        Assert.True(v.CourierLetterAction("deliver"));
+        Assert.False(v.RecruitLin());
+        Sail(v,"yuegang");
+        Assert.True(v.CourierLetterAction("return"));
+        Assert.False(v.RecruitLin());
+        Sail(v,"tayouan");
+        var before=v.Status;
+        Assert.True(v.LinCanBoard&&v.RecruitLin());
+        Assert.False(v.RecruitLin());
+        Assert.Equal(before,v.Status);
+        Assert.Null(v.LinRoute("deerskin"));
+        Assert.True(v.Buy("deerskin",2).Ok);
+        var known=v.Reports();
+        var afterTrade=v.Status;
+        var route=Assert.IsType<FreeCrewRoute>(v.LinRoute("deerskin"));
+        var copy=Assert.Single(known.Where(q=>q.Port==route.Port&&q.Good==route.Good));
+        Assert.Equal(copy.Source,route.Source);
+        Assert.Equal(route.ReportAgeAtArrival,v.Status.Day-copy.Day+v.DaysTo(route.Port));
+        Assert.Equal(2L*copy.BidCents,route.EstimateCents);
+        Assert.Equal(route.EstimateCents-route.SupplyCents,route.EstimateAfterSupplyCents);
+        Assert.Equal(afterTrade,v.Status);
+        Assert.Equal(known,v.Reports());
+        var restored=SaveAndResume(v);
+        Assert.True(restored.LinAboard);
+        Assert.False(restored.LinCanBoard);
+        Assert.Equal(v.LinRoute("deerskin"),restored.LinRoute("deerskin"));
+    }
 }

@@ -113,7 +113,7 @@ public sealed partial class World
             case "build":
                 int level=s.Halls.GetValueOrDefault(s.Port);
                 if(level>=3)return Outcome.No("level");
-                long cost=(level+1)*1400;
+                long cost=HallBuildCost(level);
                 if(s.Cash<cost)return Outcome.No("cash");
                 s.Halls[s.Port]=level+1;s.Cash-=cost;Log(c.Actor,"build",s.Port,"",1,cost);return Outcome.Yes(1,cost);
             default:return Outcome.No("kind");
@@ -125,8 +125,8 @@ public sealed partial class World
         RecordPilotEntry(actor,kind,port);
     }
     static string QuotaWindow(ShipState s,Good good)=>s.Port+"/"+good.Id;
-    static int RemainingQuota(ShipState s,Good good)=>Math.Max(1,
-        good.TargetStock*(12+6*s.Halls.GetValueOrDefault(s.Port))/100)-s.Purchased.GetValueOrDefault(QuotaWindow(s,good));
+    static int RemainingQuota(ShipState s,Good good)=>WindowQuota(good.TargetStock,s.Halls.GetValueOrDefault(s.Port))-
+        s.Purchased.GetValueOrDefault(QuotaWindow(s,good));
 
     Outcome PriceTrade(string actor,ShipState s,MarketState m,Good good,int n,bool buy)
     {
@@ -188,7 +188,7 @@ public sealed partial class World
         if(!State.Ships.TryGetValue(actor,out var s)||s.Port==""||!goods.TryGetValue(good,out var g)||quantity<1||
            !s.Known.TryGetValue(destination,out var q)||!q.Bid.TryGetValue(good,out var bid))return null;
         var market=State.Markets[s.Port]; int stock=market.Stock[good];
-        int limit=Math.Max(1,g.TargetStock*(12+6*s.Halls.GetValueOrDefault(s.Port))/100);
+        int limit=WindowQuota(g.TargetStock,s.Halls.GetValueOrDefault(s.Port));
         if(quantity>stock||quantity>s.Capacity-s.Cargo.Values.Sum()-OfferReservedSpace(actor)||quantity>limit-s.Purchased.GetValueOrDefault(s.Port+"/"+good))return null;
         int days=TravelDays(s.Port,destination);long buy=0;
         for(int i=0;i<quantity;i++)buy+=MarketRules.Unit(g.BaseCents,ports[s.Port].Market[good],g.TargetStock,stock-i-1,true);

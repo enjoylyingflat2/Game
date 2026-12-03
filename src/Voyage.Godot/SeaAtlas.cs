@@ -39,6 +39,7 @@ public partial class SeaAtlas : Control
         [126,38,130,38,129.4f,35.7f,129.1f,35.1f,128.5f,34.9f,127.5f,34.7f,126.4f,34.3f,126.1f,35.2f]
     ];
     Texture2D? waterArt,landArt,playerArt,rivalArt,coastalArt,portArt;
+    readonly Dictionary<string,AtlasTexture> landmarkSprites=new(StringComparer.Ordinal);
     public bool ArtLoaded=>waterArt!=null&&landArt!=null&&playerArt!=null&&rivalArt!=null&&coastalArt!=null&&portArt!=null;
     static Texture2D? Art(string name)
     {
@@ -57,6 +58,14 @@ public partial class SeaAtlas : Control
     {
         waterArt=Art("water.webp");landArt=Art("land.webp");playerArt=Art("ship-player.png");
         rivalArt=Art("ship-rival.png");coastalArt=Art("ship-coastal.png");portArt=Art("port-landmark.png");
+        if(Art("ports-b.png") is {} atlas&&atlas.GetWidth()==384&&atlas.GetHeight()==256)
+        {
+            string[] portOrder=["yuegang","tayouan","nagasaki","macau","manila","hoian"];
+            for(int i=0;i<portOrder.Length;i++)
+                landmarkSprites[portOrder[i]]=new AtlasTexture{
+                    Atlas=atlas,Region=new Rect2(i%3*128,i/3*128,128,128),FilterClip=true};
+        }
+        SetMeta("watercolor_landmarks",landmarkSprites.Count);
         TextureRepeat=TextureRepeatEnum.Enabled;
         ClipContents=true;CustomMinimumSize=new Vector2(400,340);
         foreach(var p in Game.Ports)
@@ -156,7 +165,23 @@ public partial class SeaAtlas : Control
         }
         Type(P(26.9,109),"閩　海",16,new Color("#555b4e"));Type(P(24.6,125.5),"東　海",14,new Color("#456b61"));
         Type(P(13.9,110.8),"南　海",15,new Color("#456b61"));
-        foreach(var p in Game.Ports){var v=P(p.Lat,p.Lon);if(portArt!=null)Icon(portArt,v+new Vector2(0,-9),26);else DrawCircle(v,3,Paper);if(p.Id==Selected)DrawArc(v,8,0,Mathf.Tau,24,Gold,2,true);}
+        foreach(var p in Game.Ports)
+        {
+            var v=P(p.Lat,p.Lon);
+            if(landmarkSprites.TryGetValue(p.Id,out var mark))
+                Icon(mark,v+new Vector2(0,-20),p.Id=="yuegang"?49:45);
+            else if(portArt!=null)Icon(portArt,v+new Vector2(0,-9),26);
+            else DrawCircle(v,3,Paper);
+            int hall=Game.OwnHallLevel(p.Id);
+            if(hall>0)
+            {
+                var signal=v+new Vector2(17,-27);
+                DrawCircle(signal,8,new Color("#804732"),true,-1,true);
+                DrawArc(signal,8,0,Mathf.Tau,20,new Color("#e9d3a7"),1,true);
+                Type(signal+new Vector2(-3.5f,4),hall.ToString(System.Globalization.CultureInfo.InvariantCulture),11,Paper);
+            }
+            if(p.Id==Selected)DrawArc(v,8,0,Mathf.Tau,24,Gold,2,true);
+        }
         foreach(var ship in Ships.OrderBy(x=>x.Player))
         {
             var pos=Centre(ship);
@@ -177,6 +202,7 @@ public partial class SeaAtlas : Control
         var hover=Game.Ports.FirstOrDefault(p=>p.Id==hovered);
         string look=mouseShip!=""?mouseShip:inspected!=""?inspected:keyShip;
         var observed=ships.FirstOrDefault(ship=>ship.Id==look);
-        Type(new(12,baseY+46),hover!=null?$"{hover.Name}    在地貨：{hover.Specialty}":observed!=null?Describe(observed):"點船察看　／　點港定航　／　黃線：本船航向",14,Paper);
+        int own=hover!=null?Game.OwnHallLevel(hover.Id):0;
+        Type(new(12,baseY+46),hover!=null?$"{hover.Name}　在地貨：{hover.Specialty}"+(own>0?$"　商館 {own} 級":""):observed!=null?Describe(observed):"點船察看　／　點港定航　／　黃線：本船航向",14,Paper);
     }
 }

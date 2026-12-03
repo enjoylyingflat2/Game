@@ -45,11 +45,15 @@ public sealed partial class FreeVoyage
 
     // Do not capture any live foreign market as player intel. The World digest pins the actual
     // account/ship/market/clock/stream state; the rest is the personally carried FreeVoyage book.
-    private string CurrentDockDigest()=>DockHash(JsonSerializer.Serialize(new {
+    private string BaseDockDigest()=>DockHash(JsonSerializer.Serialize(new {
         Rules=world.Hash(), Visits=visits, Selected=selectedBuyer, LastEvent, LastEncounter,
         LastOfferResult, Papers=papers.Values.OrderBy(o=>o.Buyer,StringComparer.Ordinal).ToArray(),
         Missed=notedExpiry.Order(StringComparer.Ordinal).ToArray(), DockPapers=dockPapers, Courier=courierBook
     },DockJson));
+
+    private string CurrentDockDigest()=>linJoinedDay is int day
+        ?DockHash(BaseDockDigest()+":lin:"+day.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        :BaseDockDigest();
 
     public static bool HasDockSave(string root)=>File.Exists(DockPath(root));
 
@@ -110,6 +114,8 @@ public sealed partial class FreeVoyage
                 case "select-offer":result.SelectOffer(step.Target);break;
                 case "deliver":result.DeliverOffer();break;
                 case "courier-letter":result.CourierLetterAction(step.Target);break;
+                case "crew":if(!result.RecruitLin())throw BadDock("夥伴上船時機不符");break;
+                case "hall":result.UpgradeHall();break;
             }
         }
         if(result.AtSea||result.world.Day!=payload.Day||result.CurrentDockDigest()!=payload.State)
@@ -145,6 +151,8 @@ public sealed partial class FreeVoyage
             "buy" or "sell"=>true,  // Failed attempts are replayed too, including their local feedback.
             "course" or "select-offer"=>step.Quantity==0,
             "courier-letter"=>step.Quantity==0&&ValidCourierAction(step.Target),
+            "crew"=>step.Quantity==0&&step.Target=="lin",
+            "hall"=>step.Quantity==0&&step.Target.Length==0,
             _=>false
         };
     }
