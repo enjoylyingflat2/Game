@@ -134,6 +134,57 @@ func _shot(name: String) -> bool:
 func _location() -> Vector2:
 	return Vector2(float(free.get_meta("player_lon",0.0)),float(free.get_meta("player_lat",0.0)))
 
+func _fulfill_offer(good: String, destination: String, units: int, shot: String) -> bool:
+	_key(KEY_O)
+	await _settle()
+	var card := free.find_child("OfferCard",true,false) as Label
+	var payout := int(free.get_meta("offer_total_cents",0))
+	if not card or not card.is_visible_in_tree() or not card.text.contains("渡月號") or not card.text.contains("1628/") or payout<=0:
+		_fail("船單缺船名、日期或真實收購金")
+		return false
+	if free.get_meta("offer_good","")!=good or free.get_meta("offer_port","")!=destination:
+		_fail("這張船單沒有預定貨物或交貨港")
+		return false
+	if not await _shot(shot+"-出發"):
+		return false
+	var cash := int(free.get_meta("cash_cents",0))
+	var day := int(free.get_meta("day",0))
+	if not await _do("OfferMarket"):
+		return false
+	var buying := int(free.get_meta("buy_preview_cents",0))
+	if int(free.get_meta("trade_qty",0))!=units or int(free.get_meta("cash_cents",0))!=cash or buying<=0:
+		_fail("查貨不能扣銀，並要帶出船單件數")
+		return false
+	if not await _do("BuyOne"):
+		return false
+	if int(free.get_meta("cash_cents",0))!=cash-buying or int(free.get_meta("cargo",0))!=units:
+		_fail("以普通市場實際買足船單失敗")
+		return false
+	if not await _do("OffersTab") or not await _do("OfferPort"):
+		return false
+	if free.get_meta("destination","missing")!="" or free.get_meta("selected_port","")!=destination or int(free.get_meta("day",0))!=day:
+		_fail("標港不應自動啟航或耗時")
+		return false
+	if not await _do("SailButton"):
+		return false
+	var guard := Time.get_ticks_msec()+25000
+	while free.get_meta("port","")=="" and Time.get_ticks_msec()<guard:
+		await process_frame
+		if bool(free.get_meta("paused",false)) and free.get_meta("event_kind","")=="encounter":
+			if not await _do("PauseButton"):
+				return false
+	if free.get_meta("port","")!=destination or not bool(free.get_meta("offer_can_deliver",false)):
+		_fail("未在期限內與實際買家同港")
+		return false
+	if not await _do("OffersTab") or not await _shot(shot+"-交貨") or not await _keyboard_accept("OfferDeliver"):
+		return false
+	var result := str(free.get_meta("offer_result",""))
+	if int(free.get_meta("cash_cents",0))!=cash-buying+payout or int(free.get_meta("cargo",0))!=0 or not result.contains("實收"):
+		_fail("靠港交貨現銀和貨物沒有真正對轉")
+		return false
+	print("FREE_OFFER_HANDOVER ",destination," ",good," cost=",buying," paid=",payout)
+	return true
+
 func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--screenshots="):
@@ -312,6 +363,19 @@ func _run() -> void:
 		return
 	if current_scene.get_meta("stage_id","")!="title":
 		_fail("無法返回標題或選擇舊首航教學")
+		return
+	# The first play above freely ignored the buyer. The second chooses to pursue both whole lots.
+	if not await _click(current_scene.get_node_or_null("%Orders/Action0") as Button):
+		return
+	free=current_scene.get_node_or_null("FreeView") as Control
+	if not free or not await _do("SpeedButton") or not await _do("SpeedButton"):
+		return
+	if not await _fulfill_offer("silk","tayouan",4,"05-生絲船單"):
+		return
+	if not await _fulfill_offer("sugar","manila",5,"06-蔗糖船單"):
+		return
+	if not await _do("ReturnTitle") or current_scene.get_meta("stage_id","")!="title":
+		_fail("完成兩張船單後應仍可回標題")
 		return
 	print("FREE_WALKTHROUGH_OK")
 	quit(0)
