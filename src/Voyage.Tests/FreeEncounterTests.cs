@@ -12,9 +12,16 @@ public sealed class FreeEncounterTests
     {
         var v=Launch();var w=v.RulesForTest;
         if(carry)Assert.True(v.Buy("silk",4).Ok);
+        // Park the unrelated traffic off this lane. Any co-timed, fresher quote carried by a
+        // third ship could supersede this test paper and legitimately become the headline.
+        foreach(var id in w.Actors.Where(id=>id is not ("player" or "coast1")))
+        {
+            var parked=w.State.Ships[id];
+            Moor(parked,"hoian",0);
+            parked.Cash=0; // Ordinary merchant policy cannot buy provisions to depart.
+        }
         var other=w.State.Ships["coast1"];
-        other.Port="tayouan";other.Origin=other.Destination="";
-        other.LegDay=other.Remaining=other.Duration=0;other.Path.Clear();other.Cargo.Clear();other.Supplies=60;
+        Moor(other,"tayouan",60);
         Assert.True(w.Apply(new("coast1","sail","yuegang")).Ok);
         Assert.True(v.SetCourse("tayouan").Ok);
         var dated=other.Known["tayouan"];
@@ -25,10 +32,20 @@ public sealed class FreeEncounterTests
         for(int i=0;i<4;i++)
         {
             v.Tick();
-            if(v.LastEncounter is {} m&&m.PartnerId=="coast1")return v;
+            if(w.Meetings.Any(m=>m.Day==w.Day&&m.First=="player"&&m.Second=="coast1"))return v;
         }
-        Assert.Fail("Fixture boats failed to cross their ordinary passage");
+        Assert.Fail($"No physical crossing: player {v.Status.Port}/{v.Status.Destination}, carrier {other.Port}/{other.Destination}, day {w.Day}.");
         return v;
+    }
+
+    private static void Moor(ShipState ship,string port,int supplies)
+    {
+        ship.Port=port;
+        ship.Origin=ship.Destination="";
+        ship.LegDay=ship.Remaining=ship.Duration=0;
+        ship.Path.Clear();
+        ship.Cargo.Clear(); // No meaningful quote can trigger this empty ship's reroute rule.
+        ship.Supplies=supplies;
     }
 
     [Theory]
