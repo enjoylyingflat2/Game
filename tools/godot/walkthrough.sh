@@ -16,13 +16,14 @@ args=(--path "$project" --script "$repo/tools/godot/walkthrough.gd")
 if (( $# )); then
   png="$(realpath -m "$1")"
   mkdir -p "$(dirname "$png")"
-  if [[ -e "$png" ]]; then printf '截圖目標已存在，請換檔名：%s\n' "$png" >&2; exit 2; fi
-  args+=(-- "--screenshot=$png")
+  settlement="${png%.*}-結算.png"
+  if [[ -e "$png" || -e "$settlement" ]]; then printf '截圖目標已存在，請換檔名：%s\n' "$png" >&2; exit 2; fi
+  args+=(-- "--screenshot=$png" "--settlement=$settlement")
 else
   args=(--headless "${args[@]}")
 fi
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 timeout 90s "$godot" "${args[@]}" | tee "$log"
-grep -Fxq 'WALKTHROUGH_OK 7/7' "$log" || { echo '未收到七階段走查完成訊號' >&2; exit 1; }
-if [[ -n "${png:-}" ]]; then test -s "$png"; fi
+grep -Fxq 'WALKTHROUGH_OK 2/2 + restart' "$log" || { echo '未收到兩條航線與重玩的走查完成訊號' >&2; exit 1; }
+if [[ -n "${png:-}" ]]; then test -s "$png" && test -s "$settlement"; fi

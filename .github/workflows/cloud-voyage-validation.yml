@@ -59,7 +59,13 @@ jobs:
           PY
       - name: 首航真實輸入與截圖
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: xvfb-run -a bash tools/godot/walkthrough.sh artifacts/首航.png
+        run: |
+          # CI uses system fonts for the screenshots; no font is bundled with the game.
+          if [ -z "$(fc-list :lang=zh-tw family)" ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq fonts-noto-cjk
+          fi
+          xvfb-run -a bash tools/godot/walkthrough.sh artifacts/首航.png
       - name: 保留驗收輸出
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -68,3 +74,39 @@ jobs:
           path: artifacts/
           if-no-files-found: ignore
           retention-days: 7
+
+  windows-demo:
+    name: Windows x64 試玩包（補充交付）
+    if: startsWith(github.event.head_commit.message, '交付首航 Demo')
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: 安裝工具與 .NET 匯出模板
+        run: |
+          WITH_TEMPLATES=1 bash tools/cloud/setup.sh
+          printf '%s\n' "$HOME/.dotnet" "$HOME/godot" >> "$GITHUB_PATH"
+          printf 'DOTNET_ROOT=%s\n' "$HOME/.dotnet" >> "$GITHUB_ENV"
+      - name: 輸出 Windows x64 試玩包
+        run: |
+          mkdir -p "$PWD/preview/windows-x64"
+          godot --headless --path src/Voyage.Godot --export-release "Windows Desktop" "$PWD/preview/windows-x64/Voyage.exe"
+          test -s preview/windows-x64/Voyage.exe
+          test -s preview/windows-x64/Voyage.pck
+          for notice in LICENSE.txt COPYRIGHT.txt; do
+            curl -fsSL "https://raw.githubusercontent.com/godotengine/godot/4.7.2-stable/$notice" -o "preview/windows-x64/GODOT_$notice"
+          done
+          file preview/windows-x64/Voyage.exe | tee preview/windows-x64/BUILD.txt
+          grep -F 'PE32+' preview/windows-x64/BUILD.txt
+          printf '%s\n' 'Extract the entire ZIP and run Voyage.exe.' 'Windows 10/11 x64. Keep all the files and folders together.' >> preview/windows-x64/BUILD.txt
+      - name: 上傳試玩包
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Voyage-Demo-Windows-x64
+          path: preview/windows-x64/
+          if-no-files-found: error
+          retention-days: 14

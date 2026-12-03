@@ -1,9 +1,10 @@
 extends SceneTree
 
-# This runner observes the actual game scene. Its only actions are GUI events;
-# it never constructs a Core object, emits pressed(), or calls gameplay methods.
-const PHASES := ["quotes", "cargo", "departure", "encounter", "reroute", "arrival", "settlement"]
+# Exercise the configured entry scene via GUI events only, not gameplay APIs or button callbacks.
+const PHASES := ["title", "quotes", "cargo", "departure", "encounter", "reroute", "arrival", "settlement"]
 var shot_path := ""
+var settlement_path := ""
+var clean_opening: Array = []
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -12,12 +13,16 @@ func _fail(message: String) -> void:
 	printerr("WALKTHROUGH_FAIL: ", message)
 	quit(1)
 
-func _key(pressed: bool) -> void:
+func _key(key: int, pressed: bool) -> void:
 	var event := InputEventKey.new()
-	event.keycode = KEY_ENTER
-	event.physical_keycode = KEY_ENTER
+	event.keycode = key
+	event.physical_keycode = key
 	event.pressed = pressed
 	root.push_input(event, true)
+
+func _press(key: int) -> void:
+	_key(key, true)
+	_key(key, false)
 
 func _mouse(button: Button, pressed: bool) -> void:
 	var point := button.get_global_rect().get_center()
@@ -32,56 +37,120 @@ func _mouse(button: Button, pressed: bool) -> void:
 	event.pressed = pressed
 	root.push_input(event, true)
 
+func _settle_layout() -> void:
+	for frame in 4:
+		await process_frame
+
+func _state() -> Array:
+	return [current_scene.get_meta("cash_cents"), current_scene.get_meta("cargo_units"),
+		current_scene.get_meta("day"), current_scene.get_meta("supplies")]
+
+func _take_screenshot(path: String) -> bool:
+	if DisplayServer.get_name().to_lower() == "headless":
+		_fail("無畫面模式不可截圖；有顯示器或 Xvfb 時再執行")
+		return false
+	await RenderingServer.frame_post_draw
+	var img := root.get_texture().get_image()
+	if not img or img.is_empty() or img.get_width() < 960 or img.save_png(path) != OK:
+		_fail("無法將正式遊戲畫面寫入 " + path)
+		return false
+	print("WALK_SCREENSHOT ", path)
+	return true
+
+func _action(index: int) -> Button:
+	return current_scene.get_node_or_null("%%Orders/Action%d" % index) as Button
+
+func _play(use_mouse: bool, target: String, crates: int) -> bool:
+	var before := ""
+	var case_name := "mouse" if use_mouse else "keyboard"
+	for expected in PHASES:
+		await _settle_layout()
+		var phase := str(current_scene.get_meta("stage_id", "missing"))
+		if phase != expected:
+			_fail("%s：預期 %s，實際 %s" % [case_name, expected, phase])
+			return false
+		var dispatch := current_scene.get_node("%Dispatch") as Label
+		if not dispatch or dispatch.text.strip_edges().is_empty() or dispatch.text == before:
+			_fail("看不到新階段的可讀文字：" + phase)
+			return false
+		before = dispatch.text
+		if phase == "quotes":
+			if clean_opening.is_empty():
+				clean_opening = _state()
+				if clean_opening[0] <= 0 or clean_opening[1] != 0 or clean_opening[3] <= 0:
+					_fail("初始帳本不合理：" + str(clean_opening))
+					return false
+			elif _state() != clean_opening:
+				_fail("新一趟沒有重設現金、貨物、時間和補給")
+				return false
+			else:
+				print("WALK_RESTART_OK ", _state())
+		if phase == "departure" and (current_scene.get_meta("cargo_units", -1) != crates or
+			current_scene.get_meta("cash_cents", -1) >= clean_opening[0]):
+			_fail("選的貨沒有實際裝船扣款")
+			return false
+		if phase == "reroute":
+			for place in ["TaiouanCard", "ManilaCard"]:
+				var card := current_scene.find_child(place, true, false) as PanelContainer
+				var evidence := card.find_child("QuoteEvidence", true, false) as Label if card else null
+				if not evidence or not evidence.is_visible_in_tree() or not evidence.text.contains("帶來") or not evidence.text.contains("第"):
+					_fail("選航向時缺少報價日期／來源：" + place)
+					return false
+			if use_mouse and not shot_path.is_empty():
+				if not await _take_screenshot(shot_path):
+					return false
+		if phase == "arrival" and (current_scene.get_meta("arrived", "") != target or current_scene.get_meta("cargo_units", -1) != crates):
+			_fail("沒有實際開到所選的港，或到港前貨物已消失：" + target)
+			return false
+		if phase == "settlement":
+			if not bool(current_scene.get_meta("finished", false)) or current_scene.get_meta("arrived", "") != target or 				current_scene.get_meta("cargo_units", -1) != 0 or not dispatch.text.contains("淨利"):
+				_fail("結算缺少已完成的航程／貨物／淨利")
+				return false
+			print("WALK_ROUTE_OK ", target, " ", case_name, " ", crates, " crates")
+			if use_mouse and not settlement_path.is_empty():
+				if not await _take_screenshot(settlement_path):
+					return false
+		var index := 1 if (phase == "cargo" and crates == 1) or (phase == "reroute" and target == "manila") else 0
+		var button := _action(index)
+		if not button or not button.is_visible_in_tree() or button.disabled or button.text.strip_edges().is_empty():
+			_fail("找不到可點的選項：" + phase)
+			return false
+		var rect := button.get_global_rect()
+		if not root.get_visible_rect().encloses(rect):
+			_fail("按鈕超出視窗：" + phase + " " + str(rect))
+			return false
+		print("WALK_STAGE %s %s | %s | %s" % [case_name, phase, current_scene.get_node("%Heading").text, button.text])
+		if use_mouse:
+			_mouse(button, true)
+			_mouse(button, false)
+		else:
+			if index == 1:
+				_press(KEY_TAB)
+				await process_frame
+			if root.gui_get_focus_owner() != button:
+				_fail("鍵盤焦點不在這個選項：" + phase)
+				return false
+			_press(KEY_ENTER)
+	await _settle_layout()
+	if current_scene.get_meta("stage_id","") != "title" or _state()[1] != 0:
+		_fail("結算後沒有回到乾淨標題")
+		return false
+	return true
+
 func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--screenshot="):
 			shot_path = arg.trim_prefix("--screenshot=")
-	if change_scene_to_file("res://FirstVoyageView.tscn") != OK:
-		_fail("無法載入正式首航場景")
+		elif arg.begins_with("--settlement="):
+			settlement_path = arg.trim_prefix("--settlement=")
+	var scene := str(ProjectSettings.get_setting("application/run/main_scene",""))
+	if scene.is_empty() or change_scene_to_file(scene) != OK:
+		_fail("無法載入遊戲入口")
 		return
 	await scene_changed
-	var before := ""
-	for i in PHASES.size():
-		for frame in 3:
-			await process_frame
-		var phase := str(current_scene.get_meta("stage_id", "missing"))
-		if phase != PHASES[i]:
-			_fail("預期 %s，實際 %s" % [PHASES[i], phase])
-			return
-		var label := current_scene.get_node("%Dispatch") as Label
-		if not label or label.text.strip_edges().is_empty() or label.text == before:
-			_fail("玩家尚未看到該階段的新消息：" + phase)
-			return
-		before = label.text
-		var action := current_scene.get_node_or_null("%Orders/Action0") as Button
-		if not action or not action.is_visible_in_tree() or action.disabled or action.text.strip_edges().is_empty():
-			_fail("找不到可以操作的主行動：" + phase)
-			return
-		print("WALK_STAGE %s | %s | %s" % [phase, current_scene.get_node("%Heading").text, action.text])
-		if i == PHASES.size() - 1:
-			if not bool(current_scene.get_meta("finished", false)):
-				_fail("結算已顯示，但核心未完成首航")
-				return
-			break
-		if i % 2 == 0:
-			_mouse(action, true)
-			_mouse(action, false)
-		else:
-			if root.gui_get_focus_owner() != action:
-				_fail("鍵盤焦點不在主行動：" + phase)
-				return
-			_key(true)
-			_key(false)
-
-	if not shot_path.is_empty():
-		if DisplayServer.get_name().to_lower() == "headless":
-			_fail("無畫面模式不可截圖；有顯示器或 Xvfb 時再執行")
-			return
-		await RenderingServer.frame_post_draw
-		var img := root.get_texture().get_image()
-		if not img or img.is_empty() or img.get_width() < 1 or img.save_png(shot_path) != OK:
-			_fail("無法將正式遊戲畫面寫入 " + shot_path)
-			return
-		print("WALK_SCREENSHOT ", shot_path)
-	print("WALKTHROUGH_OK 7/7")
+	if not await _play(true,"tayouan",3):
+		return
+	if not await _play(false,"manila",1):
+		return
+	print("WALKTHROUGH_OK 2/2 + restart")
 	quit(0)
