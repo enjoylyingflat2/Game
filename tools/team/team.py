@@ -148,6 +148,10 @@ def run(task, agent, prompt, out, min_chars=1500, tries=2):
             text = tmp.read_text(encoding="utf-8") or text
             tmp.unlink()
         if len(text) >= min_chars and not state.get("error"):
+            if out.exists():  # 覆蓋前留舊版，避免助手只交片段時蓋掉整份
+                bak = out.parent / "舊版" / f"{out.stem}_{time.strftime('%m%d_%H%M%S')}{out.suffix}"
+                bak.parent.mkdir(exist_ok=True)
+                shutil.copy2(out, bak)
             out.write_text(text, encoding="utf-8")
             status(task, state="完成", chars=len(text), end=time.time())
             print(task, "完成", len(text), flush=True)
