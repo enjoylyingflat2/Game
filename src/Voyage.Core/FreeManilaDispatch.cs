@@ -15,6 +15,18 @@ public sealed partial class FreeVoyage
         for(int i=ledger.Count-1;i>=0&&ledger[i].Day>=day;i--)yield return ledger[i];
     }
 
+    public string[] ManilaLocalBook()
+    {
+        if(world.Observe(Player).Port!="manila")return [];
+        return RecentEntries(world.Day-4)
+            .Where(e=>e.Port=="manila"&&(e.Kind is "buy" or "sell" or "offer-sale")&&e.Units>0)
+            .Take(3)
+            .Select(e=>$"{OfferDate(e.Day)}　{Name(e.Actor)}"+
+                (e.Kind=="buy"?"買進":e.Kind=="sell"?"賣出":"交船單")+
+                $" {CargoName(e.Target)} {e.Units} 件。")
+            .ToArray();
+    }
+
     public FreeManilaLead[] ManilaLeads()
     {
         var self=world.Observe(Player);

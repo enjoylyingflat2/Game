@@ -1290,6 +1290,23 @@ func _run() -> void:
 	if int(free.get_meta("day",0))!=manila_day or int(free.get_meta("cash_cents",0))!=manila_cash or free.get_meta("manila_dispatch","")!="":
 		_fail("看馬尼拉出港簿不應推時間、扣銀或自動接信")
 		return
+	if int(free.get_meta("manila_leads",-1))==0 and not bool(free.get_meta("manila_local_visible",false)):
+		_fail("沒有快信時，應該直接看到本港收貨簿")
+		return
+	if not await _do("ManilaBookTab") or not bool(free.get_meta("manila_local_visible",false)) or not bool(free.get_meta("manila_local_has_offer",false)):
+		_fail("羅莎收貨簿須顯示剛在本港實際交付的蔗糖船單")
+		return
+	if not await _do("ManilaLocalTrade"):
+		return
+	if bool(free.get_meta("manila_room_open",true)) or int(free.get_meta("day",-1))!=manila_day or int(free.get_meta("cash_cents",-1))!=manila_cash or free.get_meta("port","")!="manila":
+		_fail("從羅莎的帳簿去交易所只是本港導航，不得成交或開船")
+		return
+	_key(KEY_H)
+	await _settle()
+	if not bool(free.get_meta("manila_room_open",false)):
+		_fail("由交易所可再回到同一天的收貨簿")
+		return
+	print("FREE_MANILA_LOCAL_BOOK_GROUNDED_NO_ACTION_OK")
 	if not await _shot("19-馬尼拉河口收貨所") or not await _do("ManilaBack"):
 		return
 	if bool(free.get_meta("manila_room_open",true)) or free.get_meta("port","")!="manila":

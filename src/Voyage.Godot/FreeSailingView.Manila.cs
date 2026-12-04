@@ -10,14 +10,15 @@ public partial class FreeSailingView
     private const string ManilaPaintingPath="res://Art/Ports/manila/receiving-house-b.webp";
     private Control manilaRoom=null!;
     private TextureRect manilaPainting=null!;
-    private Label manilaBrief=null!,manilaJournal=null!,manilaDate=null!;
-    private Button manilaExit=null!,manilaWait=null!,manilaSend=null!,manilaMark=null!,manilaStock=null!;
+    private Label manilaBrief=null!,manilaJournal=null!,manilaDate=null!,manilaBookRows=null!;
+    private VBoxContainer manilaRacePage=null!,manilaBookPage=null!;
+    private Button manilaExit=null!,manilaWait=null!,manilaSend=null!,manilaMark=null!,manilaStock=null!,manilaRaceTab=null!,manilaBookTab=null!,manilaTrade=null!;
     private readonly VBoxContainer[] manilaCards=new VBoxContainer[2];
     private readonly Label[] manilaTitles=new Label[2],manilaFacts=new Label[2];
     private readonly Button[] manilaChoose=new Button[2];
     private FreeManilaLead[] manilaLeads=[];
     private string manilaSelected="";
-    private bool manilaOpen;
+    private bool manilaOpen,manilaReadingBook;
 
     private bool CanOpenManila=>Game.Status.Port=="manila"&&manilaPainting.Texture!=null;
 
@@ -43,27 +44,42 @@ public partial class FreeSailingView
         var column=Col(panel);
         manilaDate=Line(column,"馬尼拉 / 河口收貨所",15,Muted);
         var title=Row(column);
-        Line(title,"追一封頭信",26,Ink,false).SizeFlagsHorizontal=SizeFlags.ExpandFill;
+        Line(title,"羅莎的收貨所",26,Ink,false).SizeFlagsHorizontal=SizeFlags.ExpandFill;
         manilaExit=Act(title,"ManilaBack","回海圖 [Esc]",CloseManilaRoom);
-        manilaBrief=Line(column,"",16,Gold);
+        var tabs=Row(column);
+        manilaRaceTab=Act(tabs,"ManilaRaceTab","河口快信",()=>ShowManilaPage(false));
+        manilaBookTab=Act(tabs,"ManilaBookTab","本港收貨簿",()=>ShowManilaPage(true));
+        manilaRacePage=Col(column);
+        manilaBookPage=Col(column);
+        var paperBook=new PanelContainer();
+        paperBook.AddThemeStyleboxOverride("panel",Box(new("#f9efd8"),new("#c7ac7c"),12,9));
+        manilaBookPage.AddChild(paperBook);
+        var book=Col(paperBook);
+        Line(book,"最近五日 ／ 已成交",18,Ink);
+        manilaBookRows=Line(book,"",15,Muted);
+        manilaTrade=Act(manilaBookPage,"ManilaLocalTrade","去交易所看本港買賣",()=>{
+            if(!manilaOpen||!CanOpenManila)return;
+            CloseManilaRoom();Page("market");DeskTop();
+        });
+        manilaBrief=Line(manilaRacePage,"",16,Gold);
         for(int i=0;i<manilaCards.Length;i++)
         {
             int at=i;
             var paper=new PanelContainer();
             paper.AddThemeStyleboxOverride("panel",Box(new("#f9efd8"),new("#c7ac7c"),12,9));
-            column.AddChild(paper);
+            manilaRacePage.AddChild(paper);
             var card=manilaCards[i]=Col(paper);
             manilaTitles[i]=Line(card,"",18,Ink);
             manilaFacts[i]=Line(card,"",14,Muted);
             manilaChoose[i]=Act(card,"ManilaLead"+i,"挑這張",()=>SelectManilaLead(at));
         }
-        var actions=Row(column);
+        var actions=Row(manilaRacePage);
         manilaWait=Act(actions,"ManilaWait","等一天看新單",WaitDay);
         manilaSend=Act(actions,"ManilaSend","",TakeManilaPacket);
         manilaMark=Act(actions,"ManilaMark","標記交信港",MarkManilaPort);
-        manilaStock=Act(column,"ManilaStock","補足航糧",StockManilaRoute);
+        manilaStock=Act(manilaRacePage,"ManilaStock","補足航糧",StockManilaRoute);
         var filler=new Control{SizeFlagsVertical=SizeFlags.ExpandFill,MouseFilter=MouseFilterEnum.Ignore};column.AddChild(filler);
-        Line(column,"收貨員羅莎：平日看的是船貨，這回只看誰把信先帶到。",14,Muted);
+        Line(column,"收貨員羅莎：簿上是已經做成的生意，不是下一艘船的承諾。",14,Muted);
         manilaJournal=Line(journal,"",15,Muted);
         manilaJournal.Hide();
         SetMeta("manila_art_ready",manilaPainting.Texture!=null);
@@ -74,7 +90,10 @@ public partial class FreeSailingView
     {
         if(!CanOpenManila||manilaOpen)return;
         picker.Close();
-        manilaSelected="";manilaOpen=true;manilaRoom.Show();Refresh();
+        manilaSelected="";
+        manilaReadingBook=Game.ManilaDispatch is {Stage:not "active"}||
+            (Game.ManilaDispatch==null&&Game.ManilaLeads().Length==0);
+        manilaOpen=true;manilaRoom.Show();Refresh();
         manilaExit.GrabFocus();
     }
 
@@ -83,9 +102,14 @@ public partial class FreeSailingView
         manilaOpen=false;manilaRoom.Hide();manilaSelected="";Refresh();enterHarbor.GrabFocus();
     }
 
+    private void ShowManilaPage(bool book)
+    {
+        manilaReadingBook=book;RefreshManila();
+    }
+
     private void CycleManilaFocus(bool backwards)
     {
-        var buttons=new[]{manilaExit,manilaChoose[0],manilaChoose[1],manilaWait,manilaSend,manilaMark,manilaStock}
+        var buttons=new[]{manilaExit,manilaRaceTab,manilaBookTab,manilaChoose[0],manilaChoose[1],manilaWait,manilaSend,manilaMark,manilaStock,manilaTrade}
             .Where(x=>x.IsVisibleInTree()&&!x.Disabled).ToArray();
         var owner=GetViewport().GuiGetFocusOwner();
         int current=Array.FindIndex(buttons,b=>b==owner);
@@ -143,6 +167,17 @@ public partial class FreeSailingView
         if(!manilaOpen)return;
         manilaLeads=Game.ManilaLeads();
         SetMeta("manila_leads",manilaLeads.Length);
+        manilaRacePage.Visible=!manilaReadingBook;manilaBookPage.Visible=manilaReadingBook;
+        manilaRaceTab.Modulate=manilaReadingBook?Colors.White:new Color("#d0ad73");
+        manilaBookTab.Modulate=manilaReadingBook?new Color("#d0ad73"):Colors.White;
+        SetMeta("manila_local_visible",manilaReadingBook);
+        if(manilaReadingBook)
+        {
+            var local=Game.ManilaLocalBook();
+            manilaBookRows.Text=local.Length==0?"最近五日本港沒有成交記錄。仍可去交易所看現價。":string.Join("\n",local);
+            SetMeta("manila_local_receipts",local.Length);
+            SetMeta("manila_local_has_offer",local.Any(x=>x.Contains("交船單",StringComparison.Ordinal)));
+        }
         bool anySignup=false;
         var status=Game.Status;
         manilaDate.Text=$"馬尼拉 / 河口收貨所\n{status.Date}　銀 {Money(status.Cash)}　糧 {status.Supplies} 日";
@@ -165,7 +200,7 @@ public partial class FreeSailingView
             "active"=>$"把真信送到{ticket.PortName}。不能晚過{ticket.Name}，最遲 {ticket.DueDate}。可帶別的貨同行。",
             "delivered"=>"你把信先帶到。下一趟不用等我。",
             _=>"先到的船已送信。別拿貨去追一張過時的單。"
-        }:manilaLeads.Length==0?"出港簿暫無近五日仍來得及的航船。可以等，也可以照自己的生意走。":
+        }:manilaLeads.Length==0?"還沒有趕得上的頭信。不用空等，本港收貨簿有已成交的記錄。":
             $"先到或同日入港，收 {Money(FreeVoyage.ManilaReceipt)} 銀（含押銀）；錯過只失 {Money(FreeVoyage.ManilaDeposit)} 銀。";
         manilaWait.Visible=state==null;
         manilaSend.Visible=state==null&&anySignup;
