@@ -583,6 +583,10 @@ func _inspect_extra_harbor(port: String, prefix: String, topic: String, topic_te
 		return false
 	if not await _do(prefix+"Tavern"):
 		return false
+	# First-time Hoi An can prefer the actual ledger; select the quote tab before
+	# asserting the original local-good label and using it through the real controls.
+	if free.get_meta("tavern_topic","")!="quotes" and not await _do("TavernQuoteTab"):
+		return false
 	var paper := _button("TavernSilk")
 	var painted_room := port=="nagasaki" or (port=="hoian" and ResourceLoader.exists("res://Art/Ports/hoian/tea-room-b.webp"))
 	if not paper or not paper.is_visible_in_tree() or paper.text!=topic_text or bool(free.get_meta("indoor_tavern",false))!=painted_room:
