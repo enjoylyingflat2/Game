@@ -4,7 +4,7 @@ public sealed record FreeSailTrim(bool Available,string Reason,int? AfterRemaini
 
 public sealed partial class FreeVoyage
 {
-    bool pressedOnThisVoyage;
+    int pressedOnThisVoyage;
 
     public FreeSailTrim SailTrim
     {
@@ -12,7 +12,7 @@ public sealed partial class FreeVoyage
         {
             if(!AtSea)return new(false,"靠岸時不能借風。",null,null);
             if(TideChoice!=null)return new(false,"先決定如何應付霧潮。",null,null);
-            if(pressedOnThisVoyage)return new(false,"這一趟已扯過滿帆；靠港後才再試。",null,null);
+            if(pressedOnThisVoyage>=FullSailAllowance)return new(false,"這一趟借風次數已用完；靠港後才再試。",null,null);
             var ship=world.State.Ships[Player];
             var leg=ship.Path[0];
             if(ship.Remaining<=2||leg.Days-ship.LegDay<2)
@@ -34,7 +34,7 @@ public sealed partial class FreeVoyage
     public bool PressFullSail()
     {
         if(!SailTrim.Available)return false;
-        pressedOnThisVoyage=true;
+        pressedOnThisVoyage++;
         RememberDockStep("press-sail");
         AdvanceOneDay(false,press:true);
         if(TideChoice==null&&LastEvent==null)

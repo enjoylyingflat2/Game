@@ -479,7 +479,7 @@ public sealed partial class FreeVoyage
 
     private void RecordArrival(string port)
     {
-        pressedOnThisVoyage=false;
+        pressedOnThisVoyage=0;
         bool newPort=visits.All(v=>v.Port!=port);
         visits.Add(new(port,PortName(port),world.Day));
         string marketNews=ExplainMiss(port);
