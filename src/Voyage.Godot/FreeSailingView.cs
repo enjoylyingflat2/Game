@@ -83,6 +83,7 @@ public partial class FreeSailingView : Control
         b.AddThemeStyleboxOverride("hover",Box(new("#fff0ce"),new("#8e6d4d"),9,5));
         b.AddThemeStyleboxOverride("pressed",Box(Ink,new("#7b9681"),9,5));
         b.AddThemeStyleboxOverride("disabled",Box(new("#dfdbc8"),new("#d0cab2"),9,5));
+        WatercolorButton.Apply(b);
         b.Pressed+=run;return b;
     }
     static StyleBoxFlat Box(Color fill,Color border,float h,float v)=>new(){
@@ -149,16 +150,8 @@ public partial class FreeSailingView : Control
         middle.AddChild(drawer);
         drawer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         seaNotice=new SeaNotice{Name="SeaNotice",Read=ReadCrossing,Resume=ResumeSailing};
-        middle.AddChild(seaNotice);
-        seaNotice.Position=new Vector2(14,14);
-        seaNotice.Size=new Vector2(414,80);
-        feedback=new VoyageFeel{Name="VoyageFeel"};
-        middle.AddChild(feedback);
-        feedback.AnchorLeft=feedback.AnchorRight=.46f;
-        feedback.AnchorTop=feedback.AnchorBottom=0;
-        feedback.OffsetLeft=-135;feedback.OffsetRight=135;
-        feedback.OffsetTop=10;feedback.OffsetBottom=67;
-        feedback.BindSoundToggle(soundToggle);
+        // Reflow the chart; this panel never intercepts map pins or tab buttons.
+        body.AddChild(seaNotice);
         var inside=Col(drawer);
         var nav=Row(inside);
         Tab(nav,"harbor","HarborTab","航向");
@@ -174,6 +167,7 @@ public partial class FreeSailingView : Control
         sail.AddThemeColorOverride("font_focus_color",Cream);
         sail.AddThemeStyleboxOverride("normal",Box(Ink,new("#6c8e78"),9,6));
         sail.AddThemeStyleboxOverride("hover",Box(new("#375b49"),new("#ad9974"),9,6));
+        WatercolorButton.Apply(sail,true,9,6);
         var quay=Row(harbor);supply=Act(quay,"SupplyFive","補給五日",()=>Command(()=>Game.Refill(5)));wait=Act(quay,"WaitDay","等一天",WaitDay);
         refillRoute=Act(harbor,"SupplyForCourse","補足航程 +5 日",()=>{
             if(refillNeed>0&&!refillRoute.Disabled)Command(()=>Game.Refill(refillNeed));
@@ -277,6 +271,10 @@ public partial class FreeSailingView : Control
         notice.SizeFlagsHorizontal=SizeFlags.ExpandFill;
         notice.HorizontalAlignment=HorizontalAlignment.Right;
         notice.TextOverrunBehavior=TextServer.OverrunBehavior.TrimEllipsis;
+        feedback=new VoyageFeel{Name="VoyageFeel",SizeFlagsHorizontal=SizeFlags.ExpandFill};
+        bottom.AddChild(feedback);
+        feedback.VisibilityChanged+=()=>notice.Visible=!feedback.Visible;
+        feedback.BindSoundToggle(soundToggle);
         AddTradeRouteButton(bottom);
         AddCabinSwitch(bottom);
         Act(bottom,"JournalTab","航簿 [L]",()=>Page("journal"));

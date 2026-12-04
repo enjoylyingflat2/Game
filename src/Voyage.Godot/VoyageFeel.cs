@@ -46,17 +46,16 @@ public partial class VoyageFeel : PanelContainer
     public override void _Ready()
     {
         MouseFilter=MouseFilterEnum.Ignore;
-        ZIndex=6;
         var panel=new StyleBoxFlat {
             BgColor=Parchment, BorderColor=Copper, BorderWidthTop=1, BorderWidthBottom=2,
             BorderWidthLeft=1,BorderWidthRight=1,CornerRadiusBottomLeft=5,CornerRadiusBottomRight=5,
             CornerRadiusTopLeft=5,CornerRadiusTopRight=5,
-            ContentMarginLeft=13,ContentMarginRight=13,ContentMarginTop=6,ContentMarginBottom=7
+            ContentMarginLeft=8,ContentMarginRight=8,ContentMarginTop=2,ContentMarginBottom=2
         };
         AddThemeStyleboxOverride("panel",panel);
-        var wrap=new VBoxContainer{MouseFilter=MouseFilterEnum.Ignore};
-        wrap.AddThemeConstantOverride("separation",1); AddChild(wrap);
-        headline=Line(wrap,17,Ink); amount=Line(wrap,15,Credit);
+        var wrap=new HBoxContainer{MouseFilter=MouseFilterEnum.Ignore};
+        wrap.Alignment=BoxContainer.AlignmentMode.Center; wrap.AddThemeConstantOverride("separation",8); AddChild(wrap);
+        headline=Line(wrap,15,Ink); amount=Line(wrap,15,Credit);
         player=new AudioStreamPlayer{VolumeDb=-9};AddChild(player);
         // Original procedural UI tones. Soft attacks and releases, no recorded audio or music.
         leave=Tone(.28, (0d,365d,.16), (.10,487,.18));
@@ -65,7 +64,7 @@ public partial class VoyageFeel : PanelContainer
         Hide();
     }
 
-    static Label Line(VBoxContainer wrap,int size,Color ink)
+    static Label Line(HBoxContainer wrap,int size,Color ink)
     {
         var label=new Label{MouseFilter=MouseFilterEnum.Ignore,HorizontalAlignment=HorizontalAlignment.Center};
         label.AddThemeFontSizeOverride("font_size",size); label.AddThemeColorOverride("font_color",ink);

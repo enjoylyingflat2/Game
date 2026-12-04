@@ -74,6 +74,7 @@ public partial class SeaAtlas : Control
             var b=new Button{Name="Port_"+p.Id,Text=p.Name,MouseDefaultCursorShape=CursorShape.PointingHand};
             var box=new StyleBoxFlat{BgColor=new Color("#29483b"),BorderColor=new Color("#bfab7c"),BorderWidthBottom=1,ContentMarginLeft=4,ContentMarginRight=4};
             b.AddThemeStyleboxOverride("normal",box);b.AddThemeFontSizeOverride("font_size",15);b.AddThemeColorOverride("font_color",Paper);AddChild(b);pins[p.Id]=b;
+            WatercolorButton.Apply(b,true,5,2);
             string id=p.Id;b.Pressed+=()=>SelectPort(id);
             b.MouseEntered+=()=>{hovered=id;QueueRedraw();};
             b.MouseExited+=()=>{if(hovered==id)hovered="";QueueRedraw();};
@@ -148,7 +149,11 @@ public partial class SeaAtlas : Control
         {
             var pts=new Vector2[line.Length/2];for(int i=0;i<pts.Length;i++)pts[i]=P(line[2*i+1],line[2*i]);
             if(landArt!=null)
-                DrawColoredPolygon(pts,Colors.White,pts.Select(p=>p/390f).ToArray(),landArt);
+                // One unique location on the painting for each geographic point, even on resize.
+                // Work in the full coastline bounds; no vertex ever wraps at a texture edge.
+                DrawColoredPolygon(pts,Colors.White,Enumerable.Range(0,pts.Length)
+                    .Select(i=>new Vector2(.015f+.97f*(line[2*i]-100f)/36f,
+                        .015f+.97f*(38f-line[2*i+1])/29f)).ToArray(),landArt);
             else DrawColoredPolygon(pts,Land);
             for(int i=0;i<pts.Length;i++)DrawLine(pts[i],pts[(i+1)%pts.Length],Shore,1.8f,true);
         }

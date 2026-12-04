@@ -22,13 +22,13 @@ public partial class FreeSailingView
     {
         tradingRoutes=Col(rail);
         Line(tradingRoutes,"出港前，想走哪一條？",20,Gold);
-        Line(tradingRoutes,"比較扣航糧的差額。舊報不是現價，帶貨時以本港賣價為基準。",13,Muted);
+        Line(tradingRoutes,"已扣航糧，船上存貨比本港賣價。舊報非現價。",13,Muted);
         tradingRouteEmpty=Line(tradingRoutes,"現有報價不足以判斷獲利。可先查本港貨，再決定要不要探新港；不必在碼頭等。",15,Muted);
         for(int i=0;i<tradingRouteCards.Length;i++)
         {
             int n=i;
             var paper=new PanelContainer();
-            paper.AddThemeStyleboxOverride("panel",Box(new("#f8ecd0"),new("#b3a17b"),9,8));
+            paper.AddThemeStyleboxOverride("panel",Box(new("#f8ecd0"),new("#b3a17b"),8,5));
             tradingRoutes.AddChild(paper);
             var col=tradingRouteCards[i]=Col(paper);
             tradingRouteLabels[i]=Line(col,"",15,Ink);
@@ -55,7 +55,7 @@ public partial class FreeSailingView
             tradingRouteLabels[i].Text=$"{r.PortName}／{r.GoodName} {r.Units} 件，{r.Eta} 日\n"+
                 (r.ReportAge is int age?$"依舊報估 +{Money(r.NetCents)}，到港報齡 {age} 日":
                     $"照船單差額 +{Money(r.NetCents)}，仍須真的遇到買家")+
-                (r.BuyCents is long cost?$"\n本港補貨 {Money(cost)}":"")+
+                (r.BuyCents is long cost?$" / 買 {Money(cost)}":"")+
                 $"\n{r.Source}";
             tradingRouteActions[i].Text=r.BuyCents.HasValue?"標記港口／查看要買的貨":
                 r.BuyerId.Length>0?"查看船單":"標記港口";

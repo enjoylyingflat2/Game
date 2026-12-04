@@ -88,6 +88,7 @@ public partial class SeaNotice : PanelContainer
         b.AddThemeColorOverride("font_focus_color",Pen);b.AddThemeFontSizeOverride("font_size",14);
         b.AddThemeStyleboxOverride("normal",Box(new Color("#e9dec2"),new Color("#bca580"),8,4));
         b.AddThemeStyleboxOverride("hover",Box(new Color("#fff0c6"),new Color("#9c7851"),8,4));
+        WatercolorButton.Apply(b,false,8,4);
         b.Pressed+=run;p.AddChild(b);return b;
     }
 

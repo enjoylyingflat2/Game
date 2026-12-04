@@ -204,6 +204,7 @@ public partial class YuegangHarborView : Control
         b.AddThemeStyleboxOverride("normal",Box(new Color(back?"#72533d":"#233e35"),new Color("#d4b382"),14,10));
         b.AddThemeStyleboxOverride("hover",Box(new Color("#375648"),Gold,14,10));
         b.AddThemeStyleboxOverride("pressed",Box(new Color("#614737"),Gold,14,10));
+        WatercolorButton.Apply(b,true,14,10);
         b.Pressed+=action;
         return b;
     }
