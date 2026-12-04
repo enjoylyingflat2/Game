@@ -18,11 +18,10 @@ LOG = ROOT / "logs_team"
 CODEX = os.path.join(os.environ["APPDATA"], "npm", "codex.cmd")
 AGY = os.path.join(os.environ["LOCALAPPDATA"], "agy", "bin", "agy.exe")
 CLAUDE = os.path.join(os.environ["USERPROFILE"], ".local", "bin", "claude.exe")
-READ_DIRS = [d for d in (r"D:\UW4_GAME", r"D:\待刪\Game_1201") if os.path.isdir(d)]
+READ_DIRS = [d for d in (r"D:\UW4_GAME", r"D:\UW4", r"D:\Game\research") if os.path.isdir(d)]
 TIMEOUT = 60 * 60
 NAMES = {"neon": "Neon", "opus": "Opus", "codex": "Codex"}
 LOG.mkdir(exist_ok=True)
-DOC.mkdir(parents=True, exist_ok=True)
 
 
 def status(task, **kw):
@@ -32,12 +31,33 @@ def status(task, **kw):
     f.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
 
 
+API_BUDGET_USD = "3"
+_api_key = None
+
+
+def api_key():
+    """Max 額度用完時才用：解開 set_api_key.bat 加密存的金鑰，只放進子程序環境。"""
+    global _api_key
+    if _api_key is None:
+        f = Path(os.environ["USERPROFILE"]) / ".voyage" / "api_key.txt"
+        if not f.exists():
+            _api_key = ""
+        else:
+            ps = ("$s=Get-Content '%s'|ConvertTo-SecureString;"
+                  "[Console]::Out.Write((New-Object System.Net.NetworkCredential('', $s)).Password)" % f)
+            r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True)
+            _api_key = r.stdout.strip()
+    return _api_key
+
+
 def command(agent, prompt, out):
-    if agent == "opus":
+    if agent in ("opus", "opus_api"):
         cmd = [CLAUDE, "-p", prompt, "--model", "claude-opus-5-5", "--effort", "high",
                "--output-format", "stream-json", "--verbose",
                "--tools", "Read,Grep,Glob,WebSearch,WebFetch",
                "--allowedTools", "Read,Grep,Glob,WebSearch,WebFetch", "--add-dir", *READ_DIRS]
+        if agent == "opus_api":
+            cmd[2:2] = ["--bare", "--max-budget-usd", API_BUDGET_USD]
     elif agent == "codex":
         cmd = [CODEX, "exec", "--skip-git-repo-check", "-s", "read-only", "-m", "gpt-6.2-sol",
                "-c", "model_reasoning_effort=high", "-c", "web_search=live", "--json",
@@ -58,7 +78,7 @@ def parse(agent, line, state):
         e = json.loads(line)
     except ValueError:
         return line.strip() + "\n" if line.strip() else ""
-    if agent == "opus":
+    if agent in ("opus", "opus_api"):
         if e.get("type") == "assistant":
             s = ""
             for c in e["message"].get("content", []):
@@ -99,12 +119,18 @@ def parse(agent, line, state):
 
 def run(task, agent, prompt, out, min_chars=1500, tries=2):
     out = Path(out)
+    base = agent
     for n in range(1, tries + 1):
         log = LOG / f"{task}.log"
         state = {}
-        status(task, agent=agent, state="執行中", try_no=n, start=time.time(), out=str(out), end=None)
+        # Opus 第一次失敗（多半是 Max 額度用完）就改走 API 額度，每件設花費上限
+        agent = "opus_api" if base == "opus" and n > 1 and api_key() else base
+        env = dict(os.environ)
+        if agent == "opus_api":
+            env["ANTHROPIC_API_KEY"] = api_key()
+        status(task, agent=base, via=agent, state="執行中", try_no=n, start=time.time(), out=str(out), end=None)
         with open(log, "w", encoding="utf-8") as lf:
-            p = subprocess.Popen(command(agent, prompt, out), cwd=str(ROOT), stdin=subprocess.DEVNULL,
+            p = subprocess.Popen(command(agent, prompt, out), cwd=str(ROOT), stdin=subprocess.DEVNULL, env=env,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                  encoding="utf-8", errors="replace")
             killer = threading.Timer(TIMEOUT, p.kill)
