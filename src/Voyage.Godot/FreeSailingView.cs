@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Godot;
 using Voyage.Core;
 
@@ -113,7 +114,7 @@ public partial class FreeSailingView : Control
         details=Act(top,"DetailsToggle","船務 [D]",ToggleDetails);
         Act(top,"FullscreenToggle","全畫面 [F11]",()=>ToggleFullscreen());
         var soundToggle=Act(top,"VoyageSoundToggle","音效",()=>{});
-        Act(top,"ReturnTitle","回標題",()=>Leave());
+        Act(top,"ReturnTitle","回標題",ReturnTitle);
         var middle=new Control{Name="SeasonChartFrame",CustomMinimumSize=new Vector2(400,340),
             SizeFlagsVertical=SizeFlags.ExpandFill};body.AddChild(middle);
         chartPanel=new Control{Name="ChartPanel",MouseFilter=MouseFilterEnum.Ignore};
@@ -465,10 +466,12 @@ public partial class FreeSailingView : Control
     void WaitDay(){if(Game.Status.Port!=""){Game.Tick();notice.Text="潮水換了一輪。";ShowEvent();Refresh();}}
     public override void _Process(double delta)
     {
+        PollBerthBackup();
+        if(leaving){if(pendingBerthBackup==null){Leave();return;}return;}
         if(paused||!Game.AtSea)return;
         if(deckStage.Visible)deckClock+=delta;
         phase+=delta*speed/1.6;
-        while(phase>=1&&!paused){phase-=1;Game.Tick();ShowEvent();if(paused)phase=0;Refresh();}
+        while(phase>=1&&!paused&&Game.AtSea){phase-=1;Game.Tick();ShowEvent();if(paused)phase=0;Refresh();}
         frame+=delta;if(frame>=.07){frame=0;UpdateShips();}
     }
     void UpdateShips(){ships=Game.Ships(phase);chart.Ships=ships;chart.Course=Game.ActiveCourse(phase);chart.QueueRedraw();DrawDeckMotion();}
@@ -793,18 +796,68 @@ public partial class FreeSailingView : Control
 
     Button saveDock=null!;
     Label saveDockFeedback=null!;
+    Label berthBackupFeedback=null!;
+    Task? pendingBerthBackup;
+    string backupArrival="";
+    bool sawOpenSea,leaving;
 
     void AddDockSaveControls()
     {
         var controls=Row(journal);
         saveDock=Act(controls,"SaveDock","存下停泊",SaveDock);
-        saveDockFeedback=Line(journal,"單一自由航行存檔；開新局不會覆蓋。",14,Muted);
+        saveDockFeedback=Line(journal,"手動停泊存檔不會被開新局或靠港備份覆蓋。",14,Muted);
+        berthBackupFeedback=Line(journal,"另有一份靠港備份；只記真正到港的一刻。",14,Muted);
     }
 
     void RefreshDockSave(bool dock)
     {
         saveDock.Disabled=!dock;
         saveDock.TooltipText=dock?"保存此刻的銀、貨與航線；不會等潮。":"靠港後才可存檔。";
+        if(!dock){sawOpenSea=true;return;}
+        if(!sawOpenSea)return;
+        sawOpenSea=false;
+        BackupThisArrival();
+    }
+
+    void BackupThisArrival()
+    {
+        PollBerthBackup();
+        // Always observe an earlier write, even if a sharp change of course docks again first.
+        if(pendingBerthBackup is {} previous)
+            _=previous.ContinueWith(task=>{_=task.Exception;},TaskScheduler.Default);
+        try
+        {
+            pendingBerthBackup=Game.QueueBerthBackup(FirstVoyageView.DockSaveDirectory());
+            backupArrival=$"{Game.PortName(Game.Status.Port)}，{Game.Status.Date}";
+            berthBackupFeedback.Text="正在記下這次靠港…";
+        }
+        catch(Exception e) when(IsSaveError(e))
+        {
+            pendingBerthBackup=null;
+            berthBackupFeedback.Text="這次靠港未能備份；之前的好檔未更動。";
+        }
+    }
+
+    void PollBerthBackup()
+    {
+        if(pendingBerthBackup is not {IsCompleted:true} finished)return;
+        pendingBerthBackup=null;
+        if(finished.IsCompletedSuccessfully)
+            berthBackupFeedback.Text=$"靠港備份：{backupArrival}。到港後的改動請另按手動保存。";
+        else
+        {
+            _=finished.Exception;
+            berthBackupFeedback.Text="這次靠港未能備份；之前的好檔未更動。";
+        }
+    }
+
+    static bool IsSaveError(Exception e)=>e is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException;
+
+    void ReturnTitle()
+    {
+        if(leaving)return;
+        leaving=true;paused=true;
+        if(pendingBerthBackup==null)Leave();
     }
 
     void SaveDock()
@@ -816,7 +869,7 @@ public partial class FreeSailingView : Control
             saveDockFeedback.Text=$"已保存：{Game.PortName(Game.Status.Port)}，{Game.Status.Date}。可回標題續玩。";
             notice.Text="已保存本次停泊";
         }
-        catch(Exception e) when(e is IOException||e is InvalidDataException||e is UnauthorizedAccessException||e is InvalidOperationException)
+        catch(Exception e) when(IsSaveError(e))
         {
             saveDockFeedback.Text="未能保存這次停泊；舊檔未被取代。";
             notice.Text=saveDockFeedback.Text;

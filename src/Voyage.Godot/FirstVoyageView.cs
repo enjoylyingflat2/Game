@@ -80,7 +80,7 @@ public partial class FirstVoyageView : Control
     void LayoutTitle(bool title)
     {
         _coverMode=title&&_cover!=null;
-        if(!title)openingStrip?.Hide();
+        if(!title){openingStrip?.Hide();backupStrip?.Hide();}
         if(_cover!=null)_cover.Visible=_coverMode;
         _margins.OffsetLeft=_coverMode?61:32;
         _margins.OffsetTop=_coverMode?108:20;
@@ -135,6 +135,27 @@ public partial class FirstVoyageView : Control
     }
     private int originIndex;
     private PanelContainer? openingStrip;
+    private Button? backupStrip;
+
+    Button? ShowBackupShortcut(bool visible)
+    {
+        if(backupStrip!=null){RemoveChild(backupStrip);backupStrip.QueueFree();backupStrip=null;}
+        if(!visible)return null;
+        var button=new Button{Name="FreeBerthBackup",Text="讀靠港備份",TooltipText="另開最後一次真正靠港；不會改動手動存檔。",
+            MouseDefaultCursorShape=CursorShape.PointingHand,FocusMode=FocusModeEnum.All};
+        button.AddThemeFontSizeOverride("font_size",15);
+        button.AddThemeStyleboxOverride("normal",Box(Paper,Stroke,1,5,10,3));
+        button.AddThemeStyleboxOverride("hover",Box(new Color("#faeed1"),Red,1,5,10,3));
+        button.AddThemeColorOverride("font_color",DarkInk);
+        button.AddThemeColorOverride("font_hover_color",DarkInk);
+        button.AddThemeColorOverride("font_focus_color",DarkInk);
+        AddChild(button);
+        button.AnchorTop=button.AnchorBottom=1;
+        button.OffsetLeft=_coverMode?62:32;button.OffsetRight=button.OffsetLeft+160;
+        button.OffsetTop=-194;button.OffsetBottom=-160;
+        button.Pressed+=()=>ResumeAtDock(true);
+        return backupStrip=button;
+    }
 
     Button AddOpeningChoice()
     {
@@ -200,27 +221,34 @@ public partial class FirstVoyageView : Control
         var originPick=AddOpeningChoice();
         _status.Text="六港商路　｜　季風與信船";
         bool saved=FreeVoyage.HasDockSave(DockSaveDirectory());
-        SetActions(saved?["自由航行","首航教學","續玩存檔"]:["自由航行","首航教學"],i=>{
+        bool backup=FreeVoyage.HasBerthBackup(DockSaveDirectory());
+        var backupPick=ShowBackupShortcut(saved&&backup);
+        SetActions(saved||backup?["自由航行","首航教學",saved?"續玩存檔":"續玩靠港"]:["自由航行","首航教學"],i=>{
             if(i==1)StartVoyage(0);
-            else if(i==2)ResumeAtDock();
+            else if(i==2)ResumeAtDock(!saved);
             else OpenFree();
         });
         var firstAction=_orders.GetNode<Button>("Action0");
-        var lastAction=_orders.GetNode<Button>(saved?"Action2":"Action1");
+        var lastAction=_orders.GetNode<Button>(saved||backup?"Action2":"Action1");
         // The actions still cycle by arrows; Tab also reaches the optional origin selector.
-        firstAction.FocusPrevious=firstAction.GetPathTo(originPick);
+        firstAction.FocusPrevious=firstAction.GetPathTo((Button?)backupPick??originPick);
         lastAction.FocusNext=lastAction.GetPathTo(originPick);
-        originPick.FocusNext=originPick.GetPathTo(firstAction);
+        originPick.FocusNext=originPick.GetPathTo(backupPick??firstAction);
         originPick.FocusPrevious=originPick.GetPathTo(lastAction);
+        if(backupPick!=null){backupPick.FocusPrevious=backupPick.GetPathTo(originPick);backupPick.FocusNext=backupPick.GetPathTo(firstAction);}
         ExportInputTrace.Hits(this,firstAction);
     }
     internal static string DockSaveDirectory()=>ProjectSettings.GlobalizePath("user://voyage-saves");
 
-    void ResumeAtDock()
+    void ResumeAtDock(bool backup)
     {
-        try { OpenFree(FreeVoyage.LoadDockSave(WorldResources.DefaultJson(),DockSaveDirectory())); }
+        try
+        {
+            var json=WorldResources.DefaultJson();var path=DockSaveDirectory();
+            OpenFree(backup?FreeVoyage.LoadBerthBackup(json,path):FreeVoyage.LoadDockSave(json,path));
+        }
         catch(Exception e) when(e is System.IO.IOException || e is System.IO.InvalidDataException || e is UnauthorizedAccessException)
-        { _dispatch.Text="這份靠港存檔無法讀取；檔案未改動。你仍可開新旅程。"; }
+        { _dispatch.Text="這份存檔無法讀取；檔案未改動。可讀另一份，或開新旅程。"; }
     }
 
     void OpenFree(FreeVoyage? restored=null)
@@ -235,7 +263,7 @@ public partial class FirstVoyageView : Control
             SetMeta("free_resumed",restored!=null);
             SetMeta("free_origin",view.Game.Origin.Id);
             view.Leave=()=>{RemoveChild(view);view.QueueFree();ShowTitle();};
-            _margins.Hide();openingStrip?.Hide();if(_cover!=null)_cover.Hide();SetMeta("stage_id","free");AddChild(view);
+            _margins.Hide();openingStrip?.Hide();backupStrip?.Hide();if(_cover!=null)_cover.Hide();SetMeta("stage_id","free");AddChild(view);
             view.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         }
         catch(Exception e){ShowFailure(e);}

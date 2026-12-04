@@ -70,7 +70,16 @@ func _do(id: String) -> bool:
 	if not button:
 		_fail("找不到按鈕：" + id)
 		return false
-	return await _click(button)
+	if not await _click(button):
+		return false
+	if id=="ReturnTitle":
+		var until := Time.get_ticks_msec()+3000
+		while current_scene.get_meta("stage_id","")!="title" and Time.get_ticks_msec()<until:
+			await process_frame
+		if current_scene.get_meta("stage_id","")!="title":
+			_fail("回標題等候靠港備份超過三秒")
+			return false
+	return true
 
 func _keyboard_accept(id: String) -> bool:
 	var button := _button(id)
@@ -1184,6 +1193,18 @@ func _run() -> void:
 		return
 	if current_scene.get_meta("stage_id","")!="title":
 		_fail("無法返回標題或選擇舊首航教學")
+		return
+	var recovery := current_scene.get_node_or_null("FreeBerthBackup") as Button
+	if not recovery:
+		recovery=current_scene.get_node_or_null("%Orders/Action2") as Button
+	if not await _click(recovery):
+		return
+	free=current_scene.get_node_or_null("FreeView") as Control
+	if not free or not bool(current_scene.get_meta("free_resumed",false)) or free.get_meta("port","")!="tayouan" or int(free.get_meta("day",0))!=arrival_day or int(free.get_meta("cargo",0))!=4 or int(free.get_meta("cash_cents",-1))!=pre_sale:
+		_fail("靠港備份應從剛到大員、尚未賣貨的時點讀回，不應被港內交易覆蓋")
+		return
+	print("FREE_TRUE_BERTH_BACKUP_KEEPS_ARRIVAL_CARGO_OK")
+	if not await _do("ReturnTitle"):
 		return
 	# The first play above freely ignored the buyer. The second chooses to pursue both whole lots.
 	if not await _click(current_scene.get_node_or_null("%Orders/Action0") as Button):
