@@ -65,6 +65,7 @@ public sealed partial class FreeVoyage
         if(riverTrip!=null)digest=DockHash(digest+":river-ledger:"+JsonSerializer.Serialize(riverTrip,DockJson));
         if(fittedRig!="")digest=DockHash(digest+":rig:"+fittedRig);
         if(manilaRun!=null)digest=DockHash(digest+":manila-packet:"+JsonSerializer.Serialize(manilaRun,DockJson));
+        if(macauDepot.Count>0)digest=DockHash(digest+":macau-depot:"+JsonSerializer.Serialize(macauDepot.OrderBy(x=>x.Key,StringComparer.Ordinal),DockJson));
         return digest;
     }
 
@@ -165,6 +166,8 @@ public sealed partial class FreeVoyage
                 case "hall":result.UpgradeHall();break;
                 case "rig":if(!result.InstallRig(step.Target))throw BadDock("船棚改裝時機不符");break;
                 case "manila-packet":if(!result.AcceptManilaDispatch(step.Target))throw BadDock("河口快信時機不符");break;
+                case "macau-store":if(!result.StoreAtMacau(step.Target,step.Quantity).Ok)throw BadDock("澳門寄貨時機不符");break;
+                case "macau-retrieve":if(!result.RetrieveAtMacau(step.Target,step.Quantity).Ok)throw BadDock("澳門取貨時機不符");break;
                 case "river-ledger":if(!result.RiverLedgerAction(step.Target))throw BadDock("河埠交易約定時機不符");break;
             }
         }
@@ -208,6 +211,7 @@ public sealed partial class FreeVoyage
             "hall"=>step.Quantity==0&&step.Target.Length==0,
             "rig"=>step.Quantity==0&&step.Target is ("wide" or "light"),
             "manila-packet"=>step.Quantity==0&&step.Target.Length is >=1 and <=32&&step.Target.All(c=>char.IsAsciiLetterOrDigit(c)||c=='-'||c=='_'),
+            "macau-store" or "macau-retrieve"=>step.Quantity is >=1 and <=MacauDepotCapacity&&step.Target.Length is >=1 and <=32&&step.Target.All(char.IsAsciiLetterOrDigit),
             "river-ledger"=>step.Quantity==0&&step.Target is ("near" or "far" or "drop"),
             "tide-watch"=>step.Quantity==0&&step.Target is ("prepare" or "direct" or "shelter"),
             _=>false

@@ -281,7 +281,7 @@ public partial class FreeSailingView : Control
         Act(bottom,"JournalTab","航簿 [L]",()=>Page("journal"));
         picker=new CargoPickerOverlay{Name="CargoPickerOverlay"};AddChild(picker);
         port=Game.Status.Port;if(YuegangHarborView.Supports(port))landing.Present(port,false);
-        AddTideOverlay(middle);AddSurveyView(middle);AddCabinView();AddWorkshop();AddManilaRoom();
+        AddTideOverlay(middle);AddSurveyView(middle);AddCabinView();AddWorkshop();AddManilaRoom();AddMacauRoom();
         SetMeta("mode","free");ShowEvent();Refresh();
         if(landing.ArtLoaded)GD.Print("VOYAGE_YUEGANG_ART_READY");
         if(chart.ArtLoaded)GD.Print("VOYAGE_SEA_ART_READY");
@@ -342,6 +342,7 @@ public partial class FreeSailingView : Control
     {
         string here=Game.Status.Port;
         if(here=="manila"&&CanOpenManila){OpenManilaRoom();return;}
+        if(here=="macau"&&CanOpenMacau){OpenMacauRoom();return;}
         if(!YuegangHarborView.Supports(here))return;
         landing.Present(here,false);detailsOpen=false;tab="harbor";picker.Close();Refresh();DeskTop();
     }
@@ -510,14 +511,14 @@ public partial class FreeSailingView : Control
         bool indoors=inHarbor&&YuegangHarborView.SupportsTavern(s.Port)&&tab=="tavern";
         landing.ToggleRoom(indoors,inHarbor&&tab=="market");
         if(!inHarbor&&(tab is "tavern" or "supplies"))tab="harbor";
-        RefreshDeck(inHarbor);RefreshHelm(s);RefreshFullSail();RefreshCabin();RefreshWorkshop();RefreshManila();seaNotice.ReadingPlan(helmOpen||cabinOpen||workshopOpen||manilaOpen);sail.Visible=!inHarbor;
+        RefreshDeck(inHarbor);RefreshHelm(s);RefreshFullSail();RefreshCabin();RefreshWorkshop();RefreshManila();RefreshMacauRoom();seaNotice.ReadingPlan(helmOpen||cabinOpen||workshopOpen||manilaOpen||macauOpen);sail.Visible=!inHarbor;
         ArrangeStage(inHarbor);details.Text=detailsOpen?"收起 [D]":"船務 [D]";
         portTitle.Text="月港信局";
         foreach(var pair in tabButtons)pair.Value.SetPressedNoSignal(pair.Key==tab);
         harbor.Visible=tab=="harbor";market.Visible=tab=="market";reports.Visible=tab=="reports";offers.Visible=tab=="offers";
         tavern.Visible=inHarbor&&tab=="tavern";pantry.Visible=inHarbor&&tab=="supplies";journal.Visible=tab=="journal";
-        enterHarbor.Visible=composed&&!inHarbor||CanOpenManila;
-        if(enterHarbor.Visible)enterHarbor.Text=CanOpenManila?"河口收貨所 [H]":"入"+Game.PortName(s.Port)+" [H]";
+        enterHarbor.Visible=composed&&!inHarbor||CanOpenManila||CanOpenMacau;
+        if(enterHarbor.Visible)enterHarbor.Text=CanOpenManila?"河口收貨所 [H]":CanOpenMacau?"藍花寄棧 [H]":"入"+Game.PortName(s.Port)+" [H]";
         if(tavern.Visible)RefreshTavern();
         RefreshDockSave(dock);RefreshCourier();RefreshTide();RefreshSurvey();RefreshNorthChart();RefreshRiver();
         tavernTalk.Visible=!intoTavernStory;tavernPeople.Visible=intoTavernStory;
@@ -757,6 +758,19 @@ public partial class FreeSailingView : Control
     public override void _Input(InputEvent e)
     {
         if(e is not InputEventKey {Pressed:true,Echo:false} k)return;
+        if(macauOpen)
+        {
+            if(k.Keycode is Key.H or Key.Escape)CloseMacauRoom();
+            else if(k.Keycode==Key.F11)ToggleFullscreen();
+            else if(k.Keycode==Key.Tab)CycleMacauFocus(k.ShiftPressed);
+            else if(k.Keycode is Key.Enter or Key.Space)
+            {
+                var active=GetViewport().GuiGetFocusOwner();
+                if(active!=null&&macauRoom.IsAncestorOf(active))return;
+                macauExit.GrabFocus();
+            }
+            GetViewport().SetInputAsHandled();return;
+        }
         if(manilaOpen)
         {
             if(k.Keycode is Key.H or Key.Escape)CloseManilaRoom();
@@ -827,7 +841,7 @@ public partial class FreeSailingView : Control
         case Key.C:ToggleCabin();break;
         case Key.G:if(!deckOpen||!Game.AtSea)return;ToggleHelm();break;
         case Key.U:if(!deckOpen||!Game.AtSea)return;UseFullSail();break;
-        case Key.H:if(!(CanOpenManila||YuegangHarborView.Supports(Game.Status.Port))||landing.Visible)return;EnterHarbor();break;
+        case Key.H:if(!(CanOpenMacau||CanOpenManila||YuegangHarborView.Supports(Game.Status.Port))||landing.Visible)return;EnterHarbor();break;
         case Key.D:ToggleDetails();break;case Key.L:Page("journal");break;
         case Key.J:if(recentCrossing is null)return;ReadCrossing();break;
         case Key.B:if(tab!="market"||!detailsOpen)return;Trade(true);break;

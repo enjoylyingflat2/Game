@@ -716,7 +716,34 @@ func _test_river_ledger() -> bool:
 	if not await _shot("09c-澳門真帳實收"):
 		return false
 	print("FREE_RIVER_LEDGER_REAL_SETTLEMENT_OK")
+	if not await _test_macau_depot():
+		return false
 	return true
+
+func _test_macau_depot() -> bool:
+	if not await _do("MarketTab") or not await _choose("GoodSelector",0):
+		return false
+	if int(free.get_meta("trade_qty",0))!=1 and not await _do("QtyMin"):
+		return false
+	if not await _do("BuyOne"):
+		return false
+	var money := int(free.get_meta("cash_cents",0))
+	var day := int(free.get_meta("day",-1))
+	_key(KEY_H)
+	await _settle()
+	if not bool(free.get_meta("macau_depot_open",false)) or not bool(free.get_meta("macau_depot_art_ready",false)) or int(free.get_meta("cargo",0))!=1 or int(free.get_meta("cash_cents",0))!=money:
+		_fail("真的靠了澳門才能進水彩寄棧；看貨不等於寄放")
+		return false
+	if not await _do("MacauDepotPlace") or int(free.get_meta("macau_depot_used",0))!=1 or int(free.get_meta("cargo",-1))!=0 or int(free.get_meta("cash_cents",0))!=money-12 or int(free.get_meta("day",-1))!=day:
+		_fail("寄放要真的空出一艙，只扣 0.12 銀，不能偷換成賣出")
+		return false
+	if not await _shot("21-澳門藍花寄棧") or not await _do("MacauDepotTake"):
+		return false
+	if int(free.get_meta("macau_depot_used",-1))!=0 or int(free.get_meta("cargo",0))!=1 or int(free.get_meta("cash_cents",0))!=money-12 or int(free.get_meta("day",-1))!=day:
+		_fail("取回原貨不該再扣銀、前進日期或改變靠港")
+		return false
+	print("FREE_MACAU_REAL_CARGO_STORED_AND_TAKEN_OK")
+	return await _do("MacauBack") and await _do("MarketTab") and await _do("SellOne")
 
 func _verify_workshop_after_river() -> bool:
 	if not await _do("HarborTab") or not await _do("Port_yuegang"):
