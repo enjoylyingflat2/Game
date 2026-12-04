@@ -27,10 +27,10 @@ public sealed partial class FreeVoyage
 
     private static string DockHash(string text)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     private static string DockChecksum(DockPayload payload)=>DockHash(JsonSerializer.Serialize(payload,DockJson));
-    private static string DockPath(string root)
+    private static string DockPath(string root,bool berthBackup=false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
-        return Path.Combine(Path.GetFullPath(root),"free-voyage","slot-dock.json");
+        return Path.Combine(Path.GetFullPath(root),"free-voyage",berthBackup?"slot-berth-backup.json":"slot-dock.json");
     }
 
     private void RememberDockStep(string kind,string target="",int quantity=0)
@@ -64,22 +64,49 @@ public sealed partial class FreeVoyage
         if(northChartState!="")digest=DockHash(digest+":north-chart:"+northChartState+":"+northChartDay.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if(riverTrip!=null)digest=DockHash(digest+":river-ledger:"+JsonSerializer.Serialize(riverTrip,DockJson));
         if(fittedRig!="")digest=DockHash(digest+":rig:"+fittedRig);
+        if(manilaRun!=null)digest=DockHash(digest+":manila-packet:"+JsonSerializer.Serialize(manilaRun,DockJson));
         return digest;
     }
 
     public static bool HasDockSave(string root)=>File.Exists(DockPath(root));
+    public static bool HasBerthBackup(string root)=>File.Exists(DockPath(root,true));
+
+    private static readonly object BerthLock=new();
+    private static Task lastBerthWrite=Task.CompletedTask;
+
+    /// <summary>Capture the arrival on the calling thread; validate and replace only the separate recovery file.</summary>
+    public Task QueueBerthBackup(string root)
+    {
+        var payload=CaptureDock();
+        var path=DockPath(root,true);
+        string catalog=dockCatalogText;
+        lock(BerthLock)
+        {
+            lastBerthWrite=lastBerthWrite.ContinueWith(previous=>{
+                _=previous.Exception; // An earlier failed arrival must not poison the next arrival.
+                WriteDockAtomic(path,payload,catalog,null);
+            },CancellationToken.None,TaskContinuationOptions.None,TaskScheduler.Default);
+            return lastBerthWrite;
+        }
+    }
 
     /// <summary>Save the current docked trip in one separate slot. Never replace it with an unreadable replay.</summary>
     public void SaveAtDock(string root)=>SaveDockAtomic(root,null);
 
     // A test can simulate interrupted/corrupted writes after the bytes reach disk.
-    internal void SaveDockAtomic(string root,Action<string>? afterFlush)
+    internal void SaveDockAtomic(string root,Action<string>? afterFlush)=>
+        WriteDockAtomic(DockPath(root),CaptureDock(),dockCatalogText,afterFlush);
+
+    private DockPayload CaptureDock()
     {
         if(AtSea)throw new InvalidOperationException("靠港後才能存檔。");
         if(dockStepLimit||world.Day>MaxDockDays)throw new InvalidOperationException("航海存檔已達本版上限。舊存檔未更動。");
-        var payload=new DockPayload(DockSaveVersion,dockCatalogHash,world.PilotSeed,world.Day,
+        return new DockPayload(DockSaveVersion,dockCatalogHash,world.PilotSeed,world.Day,
             dockSteps.ToArray(),CurrentDockDigest(),Origin==StartingOrigins[0]?null:Origin.Id);
-        var path=DockPath(root);
+    }
+
+    private static void WriteDockAtomic(string path,DockPayload payload,string catalog,Action<string>? afterFlush)
+    {
         var dir=Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(dir);
         var temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
@@ -97,7 +124,7 @@ public sealed partial class FreeVoyage
                 throw BadDock("寫入內容與本次航程不符");
             // A valid checksum alone would still admit an omitted input if a future feature had
             // forgotten its replay hook. Reconstruct the actual rules and books before replacing.
-            _=RestoreDock(written,dockCatalogText);
+            _=RestoreDock(written,catalog);
             File.Move(temp,path,overwrite:true);
         }
         finally
@@ -108,6 +135,7 @@ public sealed partial class FreeVoyage
 
     /// <summary>Replay this catalog's saved trip and verify both its real economy and the private player book.</summary>
     public static FreeVoyage LoadDockSave(string json,string root)=>RestoreDock(ReadDockPayload(DockPath(root)),json);
+    public static FreeVoyage LoadBerthBackup(string json,string root)=>RestoreDock(ReadDockPayload(DockPath(root,true)),json);
 
     private static FreeVoyage RestoreDock(DockPayload payload,string json)
     {
@@ -136,6 +164,7 @@ public sealed partial class FreeVoyage
                 case "north-chart":if(!result.NorthChartAction(step.Target))throw BadDock("潮冊交付時機不符");break;
                 case "hall":result.UpgradeHall();break;
                 case "rig":if(!result.InstallRig(step.Target))throw BadDock("船棚改裝時機不符");break;
+                case "manila-packet":if(!result.AcceptManilaDispatch(step.Target))throw BadDock("河口快信時機不符");break;
                 case "river-ledger":if(!result.RiverLedgerAction(step.Target))throw BadDock("河埠交易約定時機不符");break;
             }
         }
@@ -178,6 +207,7 @@ public sealed partial class FreeVoyage
             "north-chart"=>step.Quantity==0&&step.Target is ("leave" or "carry" or "relay"),
             "hall"=>step.Quantity==0&&step.Target.Length==0,
             "rig"=>step.Quantity==0&&step.Target is ("wide" or "light"),
+            "manila-packet"=>step.Quantity==0&&step.Target.Length is >=1 and <=32&&step.Target.All(c=>char.IsAsciiLetterOrDigit(c)||c=='-'||c=='_'),
             "river-ledger"=>step.Quantity==0&&step.Target is ("near" or "far" or "drop"),
             "tide-watch"=>step.Quantity==0&&step.Target is ("prepare" or "direct" or "shelter"),
             _=>false

@@ -258,7 +258,7 @@ public sealed partial class FreeVoyage
             :$"無法啟航：{Explain(result.Reason)}。");
         // A turn back made exactly at the harbor mouth can legally finish without a day passing.
         if(result.Ok&&atSea&&world.Observe(Player).Port is { Length:>0 })
-            RecordArrival(port);
+            RecordArrival(port,FollowManilaArrival(port));
         return result;
     }
 
@@ -378,15 +378,17 @@ public sealed partial class FreeVoyage
         // Only carry sheets already signed at the crossing, never a sheet posted later that day.
         var copiedAtSea=onBoard.Where(o=>contacts.Contains(o.Buyer)&&CopyPaper(o)).ToArray();
         if(contacts.Count>0)LastEncounter=ClassifyCrossing(before,after,contacts,copiedAtSea);
+        string dispatch=FollowManilaArrival(after.Port);
         if(before.Port==""&&after.Port!="")
         {
-            RecordArrival(after.Port);
+            RecordArrival(after.Port,dispatch);
             return;
         }
         string missed=ExplainMiss(after.Port);
         var fresh=DiscoverAtPort();
         if(LastEncounter is {} meeting)Note("encounter",CrossingReport(meeting));
         else if(missed!=""||fresh.Length>0)Note("offer-news",missed+BoardNews(fresh));
+        else if(dispatch!="")Note("manila-packet",dispatch);
         if(!survey)MaybeTideWatch();
     }
 
@@ -477,7 +479,7 @@ public sealed partial class FreeVoyage
         }
     }
 
-    private void RecordArrival(string port)
+    private void RecordArrival(string port,string dispatch)
     {
         pressedOnThisVoyage=0;
         bool newPort=visits.All(v=>v.Port!=port);
@@ -488,7 +490,7 @@ public sealed partial class FreeVoyage
             .OrderBy(o=>o.Buyer,StringComparer.Ordinal).ToArray();
         if(arrivals.Length>0)marketNews+=$"此港可交船單：{string.Join("、",arrivals.Select(o=>$"{CargoName(o.Good)} {o.Units} 件"))}。";
         if(learned.Any(o=>o.Port!=port))marketNews+=BoardNews(learned);
-        LastEvent=new("arrival",(newPort
+        LastEvent=new("arrival",dispatch+(newPort
             ?$"第一次靠泊{PortName(port)}。在地貨：{ports[port].Specialty}，可讀已送達的商情。"
             :$"抵達{PortName(port)}。可交易、整補，或找下一條商路。")+marketNews,world.Day);
     }

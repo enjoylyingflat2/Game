@@ -70,7 +70,16 @@ func _do(id: String) -> bool:
 	if not button:
 		_fail("找不到按鈕：" + id)
 		return false
-	return await _click(button)
+	if not await _click(button):
+		return false
+	if id=="ReturnTitle":
+		var until := Time.get_ticks_msec()+3000
+		while current_scene.get_meta("stage_id","")!="title" and Time.get_ticks_msec()<until:
+			await process_frame
+		if current_scene.get_meta("stage_id","")!="title":
+			_fail("回標題等候靠港備份超過三秒")
+			return false
+	return true
 
 func _keyboard_accept(id: String) -> bool:
 	var button := _button(id)
@@ -1185,6 +1194,18 @@ func _run() -> void:
 	if current_scene.get_meta("stage_id","")!="title":
 		_fail("無法返回標題或選擇舊首航教學")
 		return
+	var recovery := current_scene.get_node_or_null("FreeBerthBackup") as Button
+	if not recovery:
+		recovery=current_scene.get_node_or_null("%Orders/Action2") as Button
+	if not await _click(recovery):
+		return
+	free=current_scene.get_node_or_null("FreeView") as Control
+	if not free or not bool(current_scene.get_meta("free_resumed",false)) or free.get_meta("port","")!="tayouan" or int(free.get_meta("day",0))!=arrival_day or int(free.get_meta("cargo",0))!=4 or int(free.get_meta("cash_cents",-1))!=pre_sale:
+		_fail("靠港備份應從剛到大員、尚未賣貨的時點讀回，不應被港內交易覆蓋")
+		return
+	print("FREE_TRUE_BERTH_BACKUP_KEEPS_ARRIVAL_CARGO_OK")
+	if not await _do("ReturnTitle"):
+		return
 	# The first play above freely ignored the buyer. The second chooses to pursue both whole lots.
 	if not await _click(current_scene.get_node_or_null("%Orders/Action0") as Button):
 		return
@@ -1198,8 +1219,24 @@ func _run() -> void:
 	if not await _fulfill_offer("sugar","manila",5,"06-蔗糖船單"):
 		return
 	if bool(free.get_meta("harbor_landing",false)):
-		_fail("馬尼拉尚無港景，靠港應保留海圖")
+		_fail("馬尼拉仍先落在海圖，不能誤標成已有完整港景")
 		return
+	var manila_day := int(free.get_meta("day",0))
+	var manila_cash := int(free.get_meta("cash_cents",0))
+	_key(KEY_H)
+	await _settle()
+	if not bool(free.get_meta("manila_room_open",false)) or not bool(free.get_meta("manila_art_ready",false)):
+		_fail("馬尼拉真到港按 H 未能進原畫收貨所")
+		return
+	if int(free.get_meta("day",0))!=manila_day or int(free.get_meta("cash_cents",0))!=manila_cash or free.get_meta("manila_dispatch","")!="":
+		_fail("看馬尼拉出港簿不應推時間、扣銀或自動接信")
+		return
+	if not await _shot("19-馬尼拉河口收貨所") or not await _do("ManilaBack"):
+		return
+	if bool(free.get_meta("manila_room_open",true)) or free.get_meta("port","")!="manila":
+		_fail("收貨所能返回海圖而不離港")
+		return
+	print("FREE_MANILA_REAL_ARRIVAL_ROOM_NO_CHARGE_OK")
 	if not await _do("HarborTab") or not await _do("Port_yuegang") or not await _do("SailButton"):
 		return
 	if free.get_meta("port","missing")!="" or free.get_meta("destination","")!="yuegang" or bool(free.get_meta("harbor_landing",false)):

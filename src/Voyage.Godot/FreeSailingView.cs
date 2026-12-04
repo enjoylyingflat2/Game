@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Godot;
 using Voyage.Core;
 
@@ -113,7 +114,7 @@ public partial class FreeSailingView : Control
         details=Act(top,"DetailsToggle","船務 [D]",ToggleDetails);
         Act(top,"FullscreenToggle","全畫面 [F11]",()=>ToggleFullscreen());
         var soundToggle=Act(top,"VoyageSoundToggle","音效",()=>{});
-        Act(top,"ReturnTitle","回標題",()=>Leave());
+        Act(top,"ReturnTitle","回標題",ReturnTitle);
         var middle=new Control{Name="SeasonChartFrame",CustomMinimumSize=new Vector2(400,340),
             SizeFlagsVertical=SizeFlags.ExpandFill};body.AddChild(middle);
         chartPanel=new Control{Name="ChartPanel",MouseFilter=MouseFilterEnum.Ignore};
@@ -269,7 +270,7 @@ public partial class FreeSailingView : Control
         Act(bottom,"JournalTab","航簿 [L]",()=>Page("journal"));
         picker=new CargoPickerOverlay{Name="CargoPickerOverlay"};AddChild(picker);
         port=Game.Status.Port;if(YuegangHarborView.Supports(port))landing.Present(port,false);
-        AddTideOverlay(middle);AddSurveyView(middle);AddCabinView();AddWorkshop();
+        AddTideOverlay(middle);AddSurveyView(middle);AddCabinView();AddWorkshop();AddManilaRoom();
         SetMeta("mode","free");ShowEvent();Refresh();
         if(landing.ArtLoaded)GD.Print("VOYAGE_YUEGANG_ART_READY");
         if(chart.ArtLoaded)GD.Print("VOYAGE_SEA_ART_READY");
@@ -315,6 +316,7 @@ public partial class FreeSailingView : Control
     void EnterHarbor()
     {
         string here=Game.Status.Port;
+        if(here=="manila"&&CanOpenManila){OpenManilaRoom();return;}
         if(!YuegangHarborView.Supports(here))return;
         landing.Present(here,false);detailsOpen=false;tab="harbor";picker.Close();Refresh();DeskTop();
     }
@@ -465,10 +467,12 @@ public partial class FreeSailingView : Control
     void WaitDay(){if(Game.Status.Port!=""){Game.Tick();notice.Text="潮水換了一輪。";ShowEvent();Refresh();}}
     public override void _Process(double delta)
     {
+        PollBerthBackup();
+        if(leaving){if(pendingBerthBackup==null){Leave();return;}return;}
         if(paused||!Game.AtSea)return;
         if(deckStage.Visible)deckClock+=delta;
         phase+=delta*speed/1.6;
-        while(phase>=1&&!paused){phase-=1;Game.Tick();ShowEvent();if(paused)phase=0;Refresh();}
+        while(phase>=1&&!paused&&Game.AtSea){phase-=1;Game.Tick();ShowEvent();if(paused)phase=0;Refresh();}
         frame+=delta;if(frame>=.07){frame=0;UpdateShips();}
     }
     void UpdateShips(){ships=Game.Ships(phase);chart.Ships=ships;chart.Course=Game.ActiveCourse(phase);chart.QueueRedraw();DrawDeckMotion();}
@@ -481,14 +485,14 @@ public partial class FreeSailingView : Control
         bool indoors=inHarbor&&YuegangHarborView.SupportsTavern(s.Port)&&tab=="tavern";
         landing.ToggleRoom(indoors,inHarbor&&tab=="market");
         if(!inHarbor&&(tab is "tavern" or "supplies"))tab="harbor";
-        RefreshDeck(inHarbor);RefreshHelm(s);RefreshFullSail();RefreshCabin();RefreshWorkshop();seaNotice.ReadingPlan(helmOpen||cabinOpen||workshopOpen);sail.Visible=!inHarbor;
+        RefreshDeck(inHarbor);RefreshHelm(s);RefreshFullSail();RefreshCabin();RefreshWorkshop();RefreshManila();seaNotice.ReadingPlan(helmOpen||cabinOpen||workshopOpen||manilaOpen);sail.Visible=!inHarbor;
         ArrangeStage(inHarbor);details.Text=detailsOpen?"收起 [D]":"船務 [D]";
         portTitle.Text="月港信局";
         foreach(var pair in tabButtons)pair.Value.SetPressedNoSignal(pair.Key==tab);
         harbor.Visible=tab=="harbor";market.Visible=tab=="market";reports.Visible=tab=="reports";offers.Visible=tab=="offers";
         tavern.Visible=inHarbor&&tab=="tavern";pantry.Visible=inHarbor&&tab=="supplies";journal.Visible=tab=="journal";
-        enterHarbor.Visible=composed&&!inHarbor;
-        if(enterHarbor.Visible)enterHarbor.Text="入"+Game.PortName(s.Port)+" [H]";
+        enterHarbor.Visible=composed&&!inHarbor||CanOpenManila;
+        if(enterHarbor.Visible)enterHarbor.Text=CanOpenManila?"河口收貨所 [H]":"入"+Game.PortName(s.Port)+" [H]";
         if(tavern.Visible)RefreshTavern();
         RefreshDockSave(dock);RefreshCourier();RefreshTide();RefreshSurvey();RefreshNorthChart();RefreshRiver();
         if(pantry.Visible)
@@ -724,6 +728,19 @@ public partial class FreeSailingView : Control
     public override void _Input(InputEvent e)
     {
         if(e is not InputEventKey {Pressed:true,Echo:false} k)return;
+        if(manilaOpen)
+        {
+            if(k.Keycode is Key.H or Key.Escape)CloseManilaRoom();
+            else if(k.Keycode==Key.F11)ToggleFullscreen();
+            else if(k.Keycode==Key.Tab)CycleManilaFocus(k.ShiftPressed);
+            else if(k.Keycode is Key.Enter or Key.Space)
+            {
+                var active=GetViewport().GuiGetFocusOwner();
+                if(active!=null&&manilaRoom.IsAncestorOf(active))return;
+                manilaExit.GrabFocus();
+            }
+            GetViewport().SetInputAsHandled();return;
+        }
         if(workshopOpen)
         {
             if(k.Keycode==Key.Escape)CloseWorkshop();
@@ -781,7 +798,7 @@ public partial class FreeSailingView : Control
         case Key.C:ToggleCabin();break;
         case Key.G:if(!deckOpen||!Game.AtSea)return;ToggleHelm();break;
         case Key.U:if(!deckOpen||!Game.AtSea)return;UseFullSail();break;
-        case Key.H:if(!YuegangHarborView.Supports(Game.Status.Port)||landing.Visible)return;EnterHarbor();break;
+        case Key.H:if(!(CanOpenManila||YuegangHarborView.Supports(Game.Status.Port))||landing.Visible)return;EnterHarbor();break;
         case Key.D:ToggleDetails();break;case Key.L:Page("journal");break;
         case Key.J:if(recentCrossing is null)return;ReadCrossing();break;
         case Key.B:if(tab!="market"||!detailsOpen)return;Trade(true);break;
@@ -793,18 +810,68 @@ public partial class FreeSailingView : Control
 
     Button saveDock=null!;
     Label saveDockFeedback=null!;
+    Label berthBackupFeedback=null!;
+    Task? pendingBerthBackup;
+    string backupArrival="";
+    bool sawOpenSea,leaving;
 
     void AddDockSaveControls()
     {
         var controls=Row(journal);
         saveDock=Act(controls,"SaveDock","存下停泊",SaveDock);
-        saveDockFeedback=Line(journal,"單一自由航行存檔；開新局不會覆蓋。",14,Muted);
+        saveDockFeedback=Line(journal,"手動停泊存檔不會被開新局或靠港備份覆蓋。",14,Muted);
+        berthBackupFeedback=Line(journal,"另有一份靠港備份；只記真正到港的一刻。",14,Muted);
     }
 
     void RefreshDockSave(bool dock)
     {
         saveDock.Disabled=!dock;
         saveDock.TooltipText=dock?"保存此刻的銀、貨與航線；不會等潮。":"靠港後才可存檔。";
+        if(!dock){sawOpenSea=true;return;}
+        if(!sawOpenSea)return;
+        sawOpenSea=false;
+        BackupThisArrival();
+    }
+
+    void BackupThisArrival()
+    {
+        PollBerthBackup();
+        // Always observe an earlier write, even if a sharp change of course docks again first.
+        if(pendingBerthBackup is {} previous)
+            _=previous.ContinueWith(task=>{_=task.Exception;},TaskScheduler.Default);
+        try
+        {
+            pendingBerthBackup=Game.QueueBerthBackup(FirstVoyageView.DockSaveDirectory());
+            backupArrival=$"{Game.PortName(Game.Status.Port)}，{Game.Status.Date}";
+            berthBackupFeedback.Text="正在記下這次靠港…";
+        }
+        catch(Exception e) when(IsSaveError(e))
+        {
+            pendingBerthBackup=null;
+            berthBackupFeedback.Text="這次靠港未能備份；之前的好檔未更動。";
+        }
+    }
+
+    void PollBerthBackup()
+    {
+        if(pendingBerthBackup is not {IsCompleted:true} finished)return;
+        pendingBerthBackup=null;
+        if(finished.IsCompletedSuccessfully)
+            berthBackupFeedback.Text=$"靠港備份：{backupArrival}。到港後的改動請另按手動保存。";
+        else
+        {
+            _=finished.Exception;
+            berthBackupFeedback.Text="這次靠港未能備份；之前的好檔未更動。";
+        }
+    }
+
+    static bool IsSaveError(Exception e)=>e is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException;
+
+    void ReturnTitle()
+    {
+        if(leaving)return;
+        leaving=true;paused=true;
+        if(pendingBerthBackup==null)Leave();
     }
 
     void SaveDock()
@@ -816,7 +883,7 @@ public partial class FreeSailingView : Control
             saveDockFeedback.Text=$"已保存：{Game.PortName(Game.Status.Port)}，{Game.Status.Date}。可回標題續玩。";
             notice.Text="已保存本次停泊";
         }
-        catch(Exception e) when(e is IOException||e is InvalidDataException||e is UnauthorizedAccessException||e is InvalidOperationException)
+        catch(Exception e) when(IsSaveError(e))
         {
             saveDockFeedback.Text="未能保存這次停泊；舊檔未被取代。";
             notice.Text=saveDockFeedback.Text;
