@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="Voyage.Data/Voyage.Data.csproj" />
+  <Project Path="Voyage.Core/Voyage.Core.csproj" />
+  <Project Path="Voyage.Sim/Voyage.Sim.csproj" />
+  <Project Path="Voyage.Tests/Voyage.Tests.csproj" />
+  <Project Path="Voyage.Godot/Voyage.Godot.csproj" />
+</Solution>

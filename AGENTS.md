@@ -46,3 +46,7 @@ godot --headless --path src/Voyage.Godot --build-solutions --quit
 4. 不要改 `docs/決策表.md`。覺得規格有問題，寫進 `docs/雲端回報.md` 的「要主人決定」。
 5. 不要放進任何不是原創、或來源授權不清的圖片、音樂、字型、文字。暫代美術用程式畫的幾何圖形。
 6. 不要提交大檔（模型、模板、建置輸出）。`bin/`、`obj/`、`.godot/` 不提交。
+
+## GitHub Actions 驗收
+
+雲端終端機若無外網，用 GitHub Actions 驗收。推送後開 Actions 頁面查同一提交的結果；頁面被拒就用 GitHub 外掛查執行紀錄。暫時查不到，不等於沒跑。保留驗收 workflow，不要在測完後刪除。

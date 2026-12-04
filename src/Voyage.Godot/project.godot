@@ -1,0 +1,23 @@
+config_version=5
+
+[application]
+config/name="信局首航"
+config/icon="res://Art/SeaChart/ship-player.png"
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.137, 0.243, 0.208, 1)
+run/main_scene="res://FirstVoyageView.tscn"
+config/features=PackedStringArray("4.7", "C#", "GL Compatibility")
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[dotnet]
+project/assembly_name="Voyage.Godot"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.137, 0.243, 0.208, 1)

@@ -1,0 +1,194 @@
+name: 航海切片雲端驗收
+on:
+  push:
+    branches: ['main', 'cloud/**']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: 安裝 .NET 10 和 Godot 4.7.2 .NET
+        id: setup
+        run: |
+          bash tools/cloud/setup.sh
+          printf '%s\n' "$HOME/.dotnet" "$HOME/godot" >> "$GITHUB_PATH"
+          printf 'DOTNET_ROOT=%s\n' "$HOME/.dotnet" >> "$GITHUB_ENV"
+      - name: 建置方案
+        run: dotnet build src/Voyage.slnx
+      - name: 執行測試
+        run: |
+          dotnet test src/Voyage.slnx --no-build --logger 'console;verbosity=detailed' --logger trx --results-directory artifacts/test
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          reports = list(pathlib.Path("artifacts/test").glob("*.trx"))
+          assert reports, "沒有測試結果"
+          total = 0
+          for report in reports:
+              counters = ET.parse(report).find(".//{*}Counters").attrib
+              count = int(counters["total"])
+              assert count == int(counters["passed"]) == int(counters["executed"]), counters
+              assert int(counters["failed"]) == 0 and int(counters.get("notExecuted", 0)) == 0, counters
+              total += count
+          assert total > 0, "沒有執行任何測試"
+          print(f"測試 {total} 通過，0 失敗，0 略過")
+          PY
+      - name: 建置 Godot C#
+        run: godot --headless --path src/Voyage.Godot --build-solutions --quit
+      - name: 100 局 × 3 年
+        run: dotnet run -c Release --project src/Voyage.Sim -- --runs 100 --years 3 --seed 1628 --out artifacts/sim
+      - name: 單線毛利占比必須低於 35%
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from decimal import Decimal
+          with open("artifacts/sim/summary.json", encoding="utf-8") as file:
+              result = json.load(file, parse_float=Decimal)
+          assert (result["runs"], result["years"], result["firstSeed"], result["lastSeed"]) == (100, 3, 1628, 1727)
+          share = result["singleRouteGrossShare"]
+          route = result["routeGross"][0]["route"] if result["routeGross"] else "無"
+          line = f'最高單線毛利占比 {share:.2%}（{route}），目標 < 35%' if share is not None else "沒有正毛利，不能驗收"
+          print(line)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write(line + "\n")
+          assert share is not None and share < Decimal("0.35"), line
+          PY
+      - name: 首航真實輸入與截圖
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          # CI uses system fonts for the screenshots; no font is bundled with the game.
+          if [ -z "$(fc-list :lang=zh-tw family)" ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq fonts-noto-cjk
+          fi
+          xvfb-run -a bash tools/godot/walkthrough.sh artifacts/首航.png
+      - name: 自由航行真實輸入與截圖
+        run: xvfb-run -a -s '-screen 0 1600x1000x24' bash tools/godot/free_walkthrough.sh artifacts/free-voyage
+      - name: 保留驗收輸出
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: voyage-cloud-validation
+          path: artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  windows-demo:
+    name: Windows x64 可下載試玩包
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: 安裝工具與 .NET 匯出模板
+        run: |
+          WITH_TEMPLATES=1 bash tools/cloud/setup.sh
+          printf '%s\n' "$HOME/.dotnet" "$HOME/godot" >> "$GITHUB_PATH"
+          printf 'DOTNET_ROOT=%s\n' "$HOME/.dotnet" >> "$GITHUB_ENV"
+      - name: 輸出 Windows x64 試玩包
+        run: |
+          mkdir -p "$PWD/preview/windows-x64"
+          godot --headless --path src/Voyage.Godot --export-release "Windows Desktop" "$PWD/preview/windows-x64/Voyage.exe"
+          test -s preview/windows-x64/Voyage.exe
+          test -s preview/windows-x64/Voyage.pck
+          for notice in LICENSE.txt COPYRIGHT.txt; do
+            curl -fsSL "https://raw.githubusercontent.com/godotengine/godot/4.7.2-stable/$notice" -o "preview/windows-x64/GODOT_$notice"
+          done
+          file preview/windows-x64/Voyage.exe | tee preview/windows-x64/BUILD.txt
+          grep -F 'PE32+' preview/windows-x64/BUILD.txt
+          printf '%s\n' 'Extract the entire ZIP and run Voyage.exe.' 'Windows 10/11 x64. Keep all the files and folders together.' >> preview/windows-x64/BUILD.txt
+      - name: 上傳試玩包
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Voyage-Demo-Windows-x64
+          path: preview/windows-x64/
+          if-no-files-found: error
+          retention-days: 14
+
+  windows-start:
+    name: 用 Windows 啟動打包後的遊戲
+    needs: windows-demo
+    runs-on: windows-2025
+    timeout-minutes: 6
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c80934
+        with:
+          name: Voyage-Demo-Windows-x64
+          path: preview/windows-x64
+      - name: 直接執行 ZIP 內的 Voyage.exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $folder = (Resolve-Path 'preview/windows-x64').Path
+          $program = Join-Path $folder 'Voyage.exe'
+          $report = Join-Path $folder 'smoke.log'
+          $process = Start-Process -FilePath $program -WorkingDirectory $folder -ArgumentList '--headless','--quit-after','90','--log-file','smoke.log' -PassThru
+          if (-not $process.WaitForExit(45000)) {
+            $process.Kill()
+            throw 'The exported Windows app did not exit after 90 frames.'
+          }
+          if (-not (Test-Path $report)) { throw 'The exported Windows app did not write its log.' }
+          Get-Content $report
+          if ($process.ExitCode -ne 0) { throw "The exported Windows app exited with $($process.ExitCode)." }
+          $log = Get-Content $report -Raw
+          if ($log -notmatch '(?m)^VOYAGE_DEMO_TITLE_READY\s*$' -or $log -match '(?m)^(SCRIPT ERROR|ERROR):') {
+            throw 'The exported app did not start its C# title scene cleanly.'
+          }
+          Write-Host 'WINDOWS_DEMO_START_OK'
+
+  linux-playtest:
+    name: Linux x64 獨立試玩包與啟動檢查
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: 安裝工具與匯出模板
+        run: |
+          WITH_TEMPLATES=1 bash tools/cloud/setup.sh
+          printf '%s\n' "$HOME/.dotnet" "$HOME/godot" >> "$GITHUB_PATH"
+          printf 'DOTNET_ROOT=%s\n' "$HOME/.dotnet" >> "$GITHUB_ENV"
+      - name: 匯出並從封裝重新啟動
+        run: |
+          set -euo pipefail
+          mkdir -p preview/linux-x64
+          godot --headless --path src/Voyage.Godot --export-release "Linux" "$PWD/preview/linux-x64/Voyage"
+          test -x preview/linux-x64/Voyage
+          test -s preview/linux-x64/Voyage.pck
+          find preview/linux-x64 -name libcoreclr.so -size +0c | grep .
+          for notice in LICENSE.txt COPYRIGHT.txt; do
+            curl -fsSL "https://raw.githubusercontent.com/godotengine/godot/4.7.2-stable/$notice" -o "preview/linux-x64/GODOT_$notice"
+          done
+          printf 'Commit: %s\nExtract all files. Run ./Voyage in this directory.\n' "$GITHUB_SHA" > preview/linux-x64/BUILD.txt
+          tar -C preview/linux-x64 -czf Voyage-Linux-x64.tar.gz .
+          mkdir "$RUNNER_TEMP/voyage-smoke"
+          cd "$RUNNER_TEMP/voyage-smoke"
+          tar -xzf "$GITHUB_WORKSPACE/Voyage-Linux-x64.tar.gz"
+          env -u DOTNET_ROOT -u DOTNET_ROOT_X64 PATH=/usr/bin:/bin XDG_DATA_HOME="$RUNNER_TEMP/voyage-user" ./Voyage --headless --quit-after 90 --log-file "$RUNNER_TEMP/voyage-linux.log"
+          cat "$RUNNER_TEMP/voyage-linux.log"
+          grep -Fx VOYAGE_DEMO_TITLE_READY "$RUNNER_TEMP/voyage-linux.log"
+          ! grep -E '^(SCRIPT ERROR|ERROR):' "$RUNNER_TEMP/voyage-linux.log" || exit 1
+          echo LINUX_DEMO_START_OK
+      - name: 以實際滑鼠操作 Linux 匯出包
+        run: |
+          if ! command -v xdotool >/dev/null || ! command -v xvfb-run >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq xdotool xvfb
+          fi
+          cd "$RUNNER_TEMP/voyage-smoke"
+          xvfb-run -a -s '-screen 0 1280x800x24' bash "$GITHUB_WORKSPACE/tools/godot/exported_mouse_walkthrough.sh"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Voyage-Linux-x64
+          path: Voyage-Linux-x64.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
