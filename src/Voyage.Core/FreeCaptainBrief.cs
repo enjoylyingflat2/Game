@@ -22,6 +22,9 @@ public sealed partial class FreeVoyage
         else if(courier is {Phase:"delivered"})
             cards.Add(new("reply","yuegang","口信可以捎回去","回月港時交給沈照汐；沒有期限，照自己的生意走。"));
 
+        if(cards.Count<2&&LinHasInvitation)
+            cards.Add(new("invite-lin","tayouan","問林淺願不願意上船","她在大員港邊酒館。想帶個會看報齡的人，順路問她；不會替你決定。"));
+
         if(cards.Count==0&&NorthChartProgress=="carried")
             cards.Add(new("chart","yuegang","潮冊在船上","月港望潮酒館的沈照汐想看看這兩筆岸影。無期限。"));
         if(cards.Count==0&&RiverLedger is {Phase:"active"} river)

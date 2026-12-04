@@ -16,7 +16,7 @@ public partial class FreeSailingView
 
     void AddNorthChartTavern()
     {
-        northernCorner=Col(tavern);
+        northernCorner=Col(tavernPeople);
         Line(northernCorner,"兩筆潮色",18,Gold);
         northernWords=Line(northernCorner,"",15,Ivory);
         var buttons=Row(northernCorner);

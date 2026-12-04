@@ -33,6 +33,10 @@ public partial class FreeSailingView : Control
     readonly List<FreeEvent> eventBook=new(8);
     readonly Dictionary<string,Button> tabButtons=new(StringComparer.Ordinal);
     VBoxContainer offers=null!,tavern=null!,pantry=null!;
+    VBoxContainer tavernTalk=null!,tavernPeople=null!;
+    Button tavernQuoteTab=null!,tavernPeopleTab=null!;
+    Label noTavernStory=null!;
+    bool intoTavernStory;
     YuegangHarborView landing=null!;
     Label portTitle=null!,tavernHeading=null!,tavernName=null!,tavernQuote=null!,pantryTitle=null!,pantryStock=null!;
     Label berthNote=null!;
@@ -239,18 +243,25 @@ public partial class FreeSailingView : Control
 
         tavern=Col(rail);tavernHeading=Line(tavern,"望潮酒館",20,Gold);
         tavernName=Line(tavern,"",16,Ivory);
-        var topics=Row(tavern);
+        var tavernTabs=Row(tavern);
+        tavernQuoteTab=Act(tavernTabs,"TavernQuoteTab","打聽商情",()=>ShowTavernTopic(false));
+        tavernPeopleTab=Act(tavernTabs,"TavernPeopleTab","人物與來信",()=>ShowTavernTopic(true));
+        tavernQuoteTab.ToggleMode=tavernPeopleTab.ToggleMode=true;
+        tavernQuoteTab.SizeFlagsHorizontal=tavernPeopleTab.SizeFlagsHorizontal=SizeFlags.ExpandFill;
+        tavernTalk=Col(tavern);tavernPeople=Col(tavern);
+        noTavernStory=Line(tavernPeople,"眼下沒有新的來信或約定。",15,Muted);
+        var topics=Row(tavernTalk);
         Act(topics,"TavernHold","看船上的貨",()=>{lookInHold=true;Refresh();});
         tavernSpecialty=Act(topics,"TavernSilk","談生絲",()=>{lookInHold=false;Refresh();});
-        tavernQuote=Line(tavern,"",15,Muted);tavernQuote.Name="TavernQuote";
-        markTavernPort=Act(tavern,"TavernMarkPort","在海圖標港",()=>{
+        tavernQuote=Line(tavernTalk,"",15,Muted);tavernQuote.Name="TavernQuote";
+        markTavernPort=Act(tavernTalk,"TavernMarkPort","在海圖標港",()=>{
             if(advisedPort.Length>0)Select(advisedPort);
         });
-        var paperRow=Row(tavern);
+        var paperRow=Row(tavernTalk);
         berthToggle=Act(paperRow,"BerthNotes","離港紙條",()=>{berthOpen=!berthOpen;Refresh();});
         berthNext=Act(paperRow,"BerthNext","下一張",()=>{berthIndex++;Refresh();});
-        berthNote=Line(tavern,"",15,Muted);berthNote.Name="BerthNote";
-        berthMark=Act(tavern,"MarkRivalBerth","海圖標港",()=>{
+        berthNote=Line(tavernTalk,"",15,Muted);berthNote.Name="BerthNote";
+        berthMark=Act(tavernTalk,"MarkRivalBerth","海圖標港",()=>{
             if(viewedBerth is {} note)Select(note.Port);
         });
 
@@ -285,8 +296,22 @@ public partial class FreeSailingView : Control
     {
         picker.Close();
         bool changed=tab!=p;
+        if(changed&&p=="tavern")intoTavernStory=PreferTavernStory();
         tab=p;detailsOpen=true;Refresh();
         if(changed)DeskTop();
+    }
+
+    bool PreferTavernStory()
+    {
+        string here=Game.Status.Port;
+        return Game.LinCanBoard||Game.CourierLetter is {CanDeliver:true} or {CanReturn:true}||
+            Game.NorthChart is {CanCarry:true} or {CanRelay:true}||
+            (here=="hoian"&&Game.RiverLedger is {Phase:"pitch" or "active"});
+    }
+
+    void ShowTavernTopic(bool story)
+    {
+        intoTavernStory=story;Refresh();DeskTop();
     }
     void OpenOffers()
     {
@@ -495,6 +520,9 @@ public partial class FreeSailingView : Control
         if(enterHarbor.Visible)enterHarbor.Text=CanOpenManila?"河口收貨所 [H]":"入"+Game.PortName(s.Port)+" [H]";
         if(tavern.Visible)RefreshTavern();
         RefreshDockSave(dock);RefreshCourier();RefreshTide();RefreshSurvey();RefreshNorthChart();RefreshRiver();
+        tavernTalk.Visible=!intoTavernStory;tavernPeople.Visible=intoTavernStory;
+        tavernQuoteTab.SetPressedNoSignal(!intoTavernStory);tavernPeopleTab.SetPressedNoSignal(intoTavernStory);
+        SetMeta("tavern_topic",intoTavernStory?"people":"quotes");
         if(pantry.Visible)
         {
             pantryTitle.Text=Game.PortName(s.Port)+"補給碼頭";
@@ -579,6 +607,7 @@ public partial class FreeSailingView : Control
         }
         else {freshReport.Hide();reportMark.Hide();}
         RefreshCrew();
+        noTavernStory.Visible=!tavernPeople.GetChildren().OfType<Control>().Any(x=>x!=noTavernStory&&x.Visible);
         var comparison=Game.CompareReports(reportGood,port);
         var focus=comparison.FirstOrDefault(x=>x.Focused);
         intel.Text=(comparison.Length==0?"尚無船傳報價。":"")+string.Join("\n\n",comparison.Select(q=>
@@ -896,12 +925,12 @@ public partial class FreeSailingView : Control
 
     void AddCourierTavernControls()
     {
-        askEarlyCourier=Act(tavern,"CourierAskRoute","問沈照汐：往大員有口信嗎？",()=>{
+        askEarlyCourier=Act(tavernPeople,"CourierAskRoute","問沈照汐：往大員有口信嗎？",()=>{
             if(!Game.CourierLetterAction("ask-route"))return;
             ShowEvent();Refresh();
             if(takeLetter.IsVisibleInTree())takeLetter.GrabFocus();
         });
-        courierPanel=Col(tavern);
+        courierPanel=Col(tavernPeople);
         Line(courierPanel,"一封不必接的信",18,Gold);
         courierWords=Line(courierPanel,"",16,Ivory);
         courierWords.AutowrapMode=TextServer.AutowrapMode.WordSmart;

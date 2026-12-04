@@ -67,6 +67,12 @@ func _do(id: String) -> bool:
 		if not await _ensure_details():
 			return false
 	var button := _button(id)
+	if button and not button.is_visible_in_tree() and id in ["TavernHold","TavernSilk","TavernMarkPort","BerthNotes","BerthNext","MarkRivalBerth"]:
+		if not await _click(_button("TavernQuoteTab")):
+			return false
+	if button and not button.is_visible_in_tree() and id in ["RiverNear","RiverFar","LeaveNorthChart","CarryNorthChart","ShowNorthChart"]:
+		if not await _click(_button("TavernPeopleTab")):
+			return false
 	if not button:
 		_fail("找不到按鈕：" + id)
 		return false
@@ -430,6 +436,16 @@ func _yuegang_tavern() -> bool:
 	if not bool(free.get_meta("indoor_tavern",false)) or not bool(free.get_meta("harbor_tavern_art_ready",false)) or not bool(free.get_meta("keeper_art_ready",false)):
 		_fail("月港望潮酒館應同時顯示真正的室內與掌櫃肖像")
 		return false
+	if not await _do("TavernPeopleTab") or free.get_meta("tavern_topic","")!="people" or _button("TavernHold").is_visible_in_tree() or not _button("CourierAskRoute").is_visible_in_tree():
+		_fail("月港人物頁未把交易線索與可用談話分開")
+		return false
+	if not await _shot("20-同一酒館人物頁") or not await _do("TavernQuoteTab") or free.get_meta("tavern_topic","")!="quotes" or _button("CourierAskRoute").is_visible_in_tree():
+		_fail("酒館切回商情後不應把來信擠在下面")
+		return false
+	if int(free.get_meta("cash_cents",0))!=cash or int(free.get_meta("day",-1))!=day:
+		_fail("切換人物和商情只改顯示")
+		return false
+	print("FREE_TAVERN_TABS_ARE_SEPARATE_NO_COST_OK")
 	if not await _do("TavernBackToDock") or bool(free.get_meta("indoor_tavern",true)) or not await _do("YuegangTavern") or not await _do("TavernHold"):
 		return false
 	if not str(free.get_meta("tavern_good","")) in ["silk","porcelain"]:
@@ -889,6 +905,9 @@ func _test_deck_lens() -> bool:
 
 func _desk_button(id: String) -> bool:
 	var button := _button(id)
+	if button and not button.is_visible_in_tree() and id in ["CourierAskRoute","CourierAccept","CourierDecline","CourierDeliver","CourierRelay","RecruitLin"]:
+		if not await _click(_button("TavernPeopleTab")):
+			return false
 	var scroll := free.find_child("ShipDeskScroll",true,false) as ScrollContainer
 	if not button or not scroll or not button.is_visible_in_tree():
 		_fail("船務欄缺可用操作：" + id)
@@ -905,7 +924,16 @@ func _try_fog_deck() -> bool:
 		return false
 	if not await _leave_landing() or not await _do("Port_tayouan") or not await _sail_extra_harbor("tayouan"):
 		return false
-	if not await _do("TayouanTavern") or not await _desk_button("CourierDeliver") or not await _desk_button("RecruitLin"):
+	if not await _do("TayouanTavern") or not await _desk_button("CourierDeliver"):
+		return false
+	var after_delivery_day := int(free.get_meta("day",-1))
+	_key(KEY_C)
+	await _settle()
+	if not await _do("CaptainMarket1") or bool(free.get_meta("crew_lin_aboard",true)) or int(free.get_meta("day",-1))!=after_delivery_day or free.get_meta("tavern_topic","")!="people":
+		_fail("船長室去找林淺只開門，沒有替玩家招募或等潮")
+		return false
+	print("FREE_CAPTAIN_CAN_FIND_LIN_WITHOUT_AUTO_RECRUIT_OK")
+	if not await _desk_button("RecruitLin"):
 		return false
 	if not await _do("MarketTab") or not await _choose("GoodSelector",3):
 		return false
