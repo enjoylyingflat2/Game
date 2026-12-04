@@ -10,6 +10,12 @@ public sealed partial class FreeVoyage
     {
         var status=Status;
         var cards=new List<FreeCaptainBrief>(2);
+        if(ManilaDispatch is {Stage:"active",Lead:{} race})
+        {
+            int eta=DaysTo(race.Port);
+            cards.Add(new("manila-packet",race.Port,"一封得先到的河口快信",
+                $"去{race.PortName}，最遲 {race.DueDate}，也不能晚過{race.Name}。這裡估 {eta} 日。"));
+        }
         var courier=CourierLetter;
         if(courier is {Phase:"sealed",DueDate:{} due})
             cards.Add(new("message",courier.RecipientPort,"有一封信", $"交給{PortName(courier.RecipientPort)}的林淺；{due}（含當天）。"));
@@ -29,7 +35,7 @@ public sealed partial class FreeVoyage
         var offer=Offers().Where(o=>o.DaysLeft>=0&&o.DaysLeft>=o.EtaDays&&
                 (o.CanDeliver||o.Held>=o.Units&&o.EtaDays<=status.Supplies))
             .OrderByDescending(o=>o.CanDeliver).FirstOrDefault();
-        if(offer!=null)
+        if(offer!=null&&cards.Count<2)
             cards.Add(new("paper",offer.Port,$"{offer.BuyerName}收{offer.GoodName}",
                 $"{offer.Units} 件在船上，{offer.DueDate} 前交到{offer.PortName}。船單整批 {Money(offer.TotalCents)}。"));
 

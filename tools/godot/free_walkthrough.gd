@@ -1219,8 +1219,24 @@ func _run() -> void:
 	if not await _fulfill_offer("sugar","manila",5,"06-蔗糖船單"):
 		return
 	if bool(free.get_meta("harbor_landing",false)):
-		_fail("馬尼拉尚無港景，靠港應保留海圖")
+		_fail("馬尼拉仍先落在海圖，不能誤標成已有完整港景")
 		return
+	var manila_day := int(free.get_meta("day",0))
+	var manila_cash := int(free.get_meta("cash_cents",0))
+	_key(KEY_H)
+	await _settle()
+	if not bool(free.get_meta("manila_room_open",false)) or not bool(free.get_meta("manila_art_ready",false)):
+		_fail("馬尼拉真到港按 H 未能進原畫收貨所")
+		return
+	if int(free.get_meta("day",0))!=manila_day or int(free.get_meta("cash_cents",0))!=manila_cash or free.get_meta("manila_dispatch","")!="":
+		_fail("看馬尼拉出港簿不應推時間、扣銀或自動接信")
+		return
+	if not await _shot("19-馬尼拉河口收貨所") or not await _do("ManilaBack"):
+		return
+	if bool(free.get_meta("manila_room_open",true)) or free.get_meta("port","")!="manila":
+		_fail("收貨所能返回海圖而不離港")
+		return
+	print("FREE_MANILA_REAL_ARRIVAL_ROOM_NO_CHARGE_OK")
 	if not await _do("HarborTab") or not await _do("Port_yuegang") or not await _do("SailButton"):
 		return
 	if free.get_meta("port","missing")!="" or free.get_meta("destination","")!="yuegang" or bool(free.get_meta("harbor_landing",false)):

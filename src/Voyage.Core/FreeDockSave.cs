@@ -64,6 +64,7 @@ public sealed partial class FreeVoyage
         if(northChartState!="")digest=DockHash(digest+":north-chart:"+northChartState+":"+northChartDay.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if(riverTrip!=null)digest=DockHash(digest+":river-ledger:"+JsonSerializer.Serialize(riverTrip,DockJson));
         if(fittedRig!="")digest=DockHash(digest+":rig:"+fittedRig);
+        if(manilaRun!=null)digest=DockHash(digest+":manila-packet:"+JsonSerializer.Serialize(manilaRun,DockJson));
         return digest;
     }
 
@@ -163,6 +164,7 @@ public sealed partial class FreeVoyage
                 case "north-chart":if(!result.NorthChartAction(step.Target))throw BadDock("潮冊交付時機不符");break;
                 case "hall":result.UpgradeHall();break;
                 case "rig":if(!result.InstallRig(step.Target))throw BadDock("船棚改裝時機不符");break;
+                case "manila-packet":if(!result.AcceptManilaDispatch(step.Target))throw BadDock("河口快信時機不符");break;
                 case "river-ledger":if(!result.RiverLedgerAction(step.Target))throw BadDock("河埠交易約定時機不符");break;
             }
         }
@@ -205,6 +207,7 @@ public sealed partial class FreeVoyage
             "north-chart"=>step.Quantity==0&&step.Target is ("leave" or "carry" or "relay"),
             "hall"=>step.Quantity==0&&step.Target.Length==0,
             "rig"=>step.Quantity==0&&step.Target is ("wide" or "light"),
+            "manila-packet"=>step.Quantity==0&&step.Target.Length is >=1 and <=32&&step.Target.All(c=>char.IsAsciiLetterOrDigit(c)||c=='-'||c=='_'),
             "river-ledger"=>step.Quantity==0&&step.Target is ("near" or "far" or "drop"),
             "tide-watch"=>step.Quantity==0&&step.Target is ("prepare" or "direct" or "shelter"),
             _=>false
