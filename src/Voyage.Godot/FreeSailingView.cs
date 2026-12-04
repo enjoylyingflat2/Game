@@ -277,11 +277,13 @@ public partial class FreeSailingView : Control
         notice.SizeFlagsHorizontal=SizeFlags.ExpandFill;
         notice.HorizontalAlignment=HorizontalAlignment.Right;
         notice.TextOverrunBehavior=TextServer.OverrunBehavior.TrimEllipsis;
+        AddTradeRouteButton(bottom);
         AddCabinSwitch(bottom);
         Act(bottom,"JournalTab","航簿 [L]",()=>Page("journal"));
         picker=new CargoPickerOverlay{Name="CargoPickerOverlay"};AddChild(picker);
         port=Game.Status.Port;if(YuegangHarborView.Supports(port))landing.Present(port,false);
         AddTideOverlay(middle);AddSurveyView(middle);AddCabinView();AddWorkshop();AddManilaRoom();AddMacauRoom();
+        AddTradeRoutes();
         SetMeta("mode","free");ShowEvent();Refresh();
         if(landing.ArtLoaded)GD.Print("VOYAGE_YUEGANG_ART_READY");
         if(chart.ArtLoaded)GD.Print("VOYAGE_SEA_ART_READY");
@@ -517,6 +519,7 @@ public partial class FreeSailingView : Control
         foreach(var pair in tabButtons)pair.Value.SetPressedNoSignal(pair.Key==tab);
         harbor.Visible=tab=="harbor";market.Visible=tab=="market";reports.Visible=tab=="reports";offers.Visible=tab=="offers";
         tavern.Visible=inHarbor&&tab=="tavern";pantry.Visible=inHarbor&&tab=="supplies";journal.Visible=tab=="journal";
+        RefreshTradeRoutes(dock);
         enterHarbor.Visible=composed&&!inHarbor||CanOpenManila||CanOpenMacau;
         if(enterHarbor.Visible)enterHarbor.Text=CanOpenManila?"河口收貨所 [H]":CanOpenMacau?"藍花寄棧 [H]":"入"+Game.PortName(s.Port)+" [H]";
         if(tavern.Visible)RefreshTavern();
