@@ -22,6 +22,9 @@ public sealed partial class FreeVoyage
         else if(courier is {Phase:"delivered"})
             cards.Add(new("reply","yuegang","口信可以捎回去","回月港時交給沈照汐；沒有期限，照自己的生意走。"));
 
+        if(cards.Count<2&&LinHasInvitation)
+            cards.Add(new("invite-lin","tayouan","問林淺願不願意上船","她在大員港邊酒館。想帶個會看報齡的人，順路問她；不會替你決定。"));
+
         if(cards.Count==0&&NorthChartProgress=="carried")
             cards.Add(new("chart","yuegang","潮冊在船上","月港望潮酒館的沈照汐想看看這兩筆岸影。無期限。"));
         if(cards.Count==0&&RiverLedger is {Phase:"active"} river)
@@ -42,6 +45,10 @@ public sealed partial class FreeVoyage
         if(cards.Count<2&&RigJobReady&&fittedRig=="")
             cards.Add(new("rig","yuegang","換一個真正用得上的船裝",
                 $"帶 {Money(RefitCostCents)} 銀到月港造船棚。擴 {RefitExtraHold} 艙，或每趟多一次借風，任選一項。"));
+        int stored=macauDepot.Values.Sum();
+        if(cards.Count<2&&stored>0)
+            cards.Add(new("macau-depot","macau","寄棧裡還有你的貨",
+                $"澳門藍花寄棧暫放 {stored} 件。沒有期限；哪天順路、艙有空，再親自領。"));
         if(cards.Count<2&&BestCarriedLead(status,cards.Select(c=>c.Port).ToHashSet(StringComparer.Ordinal)) is {} trade)
             cards.Add(trade);
         if(cards.Count<2&&MissingPort(status,cards.Select(c=>c.Port).ToHashSet(StringComparer.Ordinal)) is {} explore)

@@ -10,8 +10,8 @@ public partial class FreeSailingView
     private const string ManilaPaintingPath="res://Art/Ports/manila/receiving-house-b.webp";
     private Control manilaRoom=null!;
     private TextureRect manilaPainting=null!;
-    private Label manilaBrief=null!,manilaJournal=null!;
-    private Button manilaExit=null!,manilaWait=null!,manilaSend=null!,manilaMark=null!;
+    private Label manilaBrief=null!,manilaJournal=null!,manilaDate=null!;
+    private Button manilaExit=null!,manilaWait=null!,manilaSend=null!,manilaMark=null!,manilaStock=null!;
     private readonly VBoxContainer[] manilaCards=new VBoxContainer[2];
     private readonly Label[] manilaTitles=new Label[2],manilaFacts=new Label[2];
     private readonly Button[] manilaChoose=new Button[2];
@@ -41,7 +41,7 @@ public partial class FreeSailingView
         panel.AnchorLeft=.64f;panel.AnchorRight=1;panel.AnchorBottom=1;
         panel.OffsetLeft=4;panel.OffsetRight=-14;panel.OffsetTop=14;panel.OffsetBottom=-14;
         var column=Col(panel);
-        Line(column,"馬尼拉 / 河口收貨所",15,Muted);
+        manilaDate=Line(column,"馬尼拉 / 河口收貨所",15,Muted);
         var title=Row(column);
         Line(title,"追一封頭信",26,Ink,false).SizeFlagsHorizontal=SizeFlags.ExpandFill;
         manilaExit=Act(title,"ManilaBack","回海圖 [Esc]",CloseManilaRoom);
@@ -61,6 +61,7 @@ public partial class FreeSailingView
         manilaWait=Act(actions,"ManilaWait","等一天看新單",WaitDay);
         manilaSend=Act(actions,"ManilaSend","",TakeManilaPacket);
         manilaMark=Act(actions,"ManilaMark","標記交信港",MarkManilaPort);
+        manilaStock=Act(column,"ManilaStock","補足航糧",StockManilaRoute);
         var filler=new Control{SizeFlagsVertical=SizeFlags.ExpandFill,MouseFilter=MouseFilterEnum.Ignore};column.AddChild(filler);
         Line(column,"收貨員羅莎：平日看的是船貨，這回只看誰把信先帶到。",14,Muted);
         manilaJournal=Line(journal,"",15,Muted);
@@ -84,7 +85,7 @@ public partial class FreeSailingView
 
     private void CycleManilaFocus(bool backwards)
     {
-        var buttons=new[]{manilaExit,manilaChoose[0],manilaChoose[1],manilaWait,manilaSend,manilaMark}
+        var buttons=new[]{manilaExit,manilaChoose[0],manilaChoose[1],manilaWait,manilaSend,manilaMark,manilaStock}
             .Where(x=>x.IsVisibleInTree()&&!x.Disabled).ToArray();
         var owner=GetViewport().GuiGetFocusOwner();
         int current=Array.FindIndex(buttons,b=>b==owner);
@@ -114,6 +115,18 @@ public partial class FreeSailingView
         DeskTop();
     }
 
+    private FreeManilaLead? ChosenManilaLead()=>Game.ManilaDispatch is {Stage:"active",Lead:{} lead}
+        ?lead:manilaLeads.FirstOrDefault(x=>x.Vessel==manilaSelected);
+
+    private int ManilaStockNeed(FreeManilaLead lead)=>Math.Max(0,Math.Min(120,Game.DaysTo(lead.Port)+5)-Game.Status.Supplies);
+
+    private void StockManilaRoute()
+    {
+        if(!manilaOpen||ChosenManilaLead() is not {} lead)return;
+        int need=ManilaStockNeed(lead);
+        if(need>0&&Game.Status.Cash>=need*World.SupplyCents)Command(()=>Game.Refill(need));
+    }
+
     private void RefreshManila()
     {
         if(manilaOpen&&!CanOpenManila){manilaOpen=false;manilaRoom.Hide();}
@@ -132,6 +145,7 @@ public partial class FreeSailingView
         SetMeta("manila_leads",manilaLeads.Length);
         bool anySignup=false;
         var status=Game.Status;
+        manilaDate.Text=$"馬尼拉 / 河口收貨所\n{status.Date}　銀 {Money(status.Cash)}　糧 {status.Supplies} 日";
         for(int i=0;i<manilaCards.Length;i++)
         {
             ((PanelContainer)manilaCards[i].GetParent()).Visible=i<manilaLeads.Length;
@@ -158,5 +172,9 @@ public partial class FreeSailingView
         manilaSend.Disabled=manilaSelected.Length==0||!manilaLeads.Any(x=>x.Vessel==manilaSelected&&x.Margin>=-Game.SailUsesLeft);
         manilaSend.Text=$"付 {Money(FreeVoyage.ManilaDeposit)} 銀接信";
         manilaMark.Visible=state?.Stage=="active";
+        int needed=ChosenManilaLead() is {} chosen?ManilaStockNeed(chosen):0;
+        manilaStock.Visible=needed>0;
+        manilaStock.Disabled=status.Cash<needed*World.SupplyCents;
+        manilaStock.Text=$"補足航程＋5 日｜買 {needed} 日糧，{Money(needed*World.SupplyCents)} 銀";
     }
 }

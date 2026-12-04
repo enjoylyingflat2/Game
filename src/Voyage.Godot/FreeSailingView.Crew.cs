@@ -23,8 +23,8 @@ public partial class FreeSailingView
     }
     void AddCrewTavernControls()
     {
-        crewInvite=Line(tavern,"",15,Gold);
-        crewJoin=Act(tavern,"RecruitLin","邀林淺上船",()=>{
+        crewInvite=Line(tavernPeople,"",15,Gold);
+        crewJoin=Act(tavernPeople,"RecruitLin","邀林淺上船",()=>{
             if(!Game.RecruitLin())return;
             ShowEvent();Refresh();
         });

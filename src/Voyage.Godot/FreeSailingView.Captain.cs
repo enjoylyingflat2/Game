@@ -93,8 +93,10 @@ public partial class FreeSailingView
             cabinMarks[i].Text="標記 "+Game.PortName(card.Port);
             cabinMarks[i].SetMeta("captain_target",card.Port);
             bool shop=card.Activity=="rig"&&here=="yuegang";
-            cabinMarket[i].Visible=card.CanPreviewMarket||shop;
-            cabinMarket[i].Text=shop?"到造船棚":"查本港貨";
+            bool invite=card.Activity=="invite-lin"&&Game.LinCanBoard;
+            bool depot=card.Activity=="macau-depot"&&CanOpenMacau;
+            cabinMarket[i].Visible=card.CanPreviewMarket||shop||invite||depot;
+            cabinMarket[i].Text=shop?"到造船棚":invite?"去找林淺":depot?"進寄棧":"查本港貨";
         }
         SetMeta("captain_brief_count",cabinBrief.Length);
     }
@@ -145,6 +147,16 @@ public partial class FreeSailingView
         if(c.Activity=="rig"&&Game.Status.Port=="yuegang")
         {
             CloseCabin(false);OpenWorkshop();return;
+        }
+        if(c.Activity=="invite-lin"&&Game.LinCanBoard)
+        {
+            CloseCabin(false);
+            if(!landing.Visible)EnterHarbor();
+            Page("tavern");ShowTavernTopic(true);return;
+        }
+        if(c.Activity=="macau-depot"&&CanOpenMacau)
+        {
+            CloseCabin(false);OpenMacauRoom();return;
         }
         if(!c.CanPreviewMarket||c.Good.Length==0||c.Quantity<1)return;
         CloseCabin(false);

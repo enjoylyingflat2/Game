@@ -18,7 +18,11 @@ public sealed class FreeEarlyCrewTests
         Assert.False(v.RecruitLin());
         Assert.True(v.CourierLetterAction("deliver"));
         var before=v.Status;
+        Assert.True(v.LinHasInvitation);
+        Assert.Contains(v.CaptainBrief(),card=>card.Activity=="invite-lin"&&card.Port=="tayouan");
+        Assert.Equal(before,v.Status);
         Assert.True(v.RecruitLin());
+        Assert.DoesNotContain(v.CaptainBrief(),card=>card.Activity=="invite-lin");
         Assert.Equal(before,v.Status);
         Assert.True(v.LinAboard);
         Assert.Equal("delivered",v.CourierLetter!.Phase);

@@ -31,8 +31,8 @@ public partial class FreeSailingView
 
     void AddRiverRoom()
     {
-        riverRoom=Col(tavern);
-        tavern.MoveChild(riverRoom,2);
+        riverRoom=Col(tavernPeople);
+        tavernPeople.MoveChild(riverRoom,0);
         Line(riverRoom,"一張真帳",19,Gold);
         riverLead=Line(riverRoom,"",15,Ivory);
         riverChoices=Col(riverRoom);
